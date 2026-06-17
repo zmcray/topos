@@ -10,6 +10,7 @@ import {
 import { useEffect, useMemo, useState } from "react";
 
 import { sampleInventory } from "./sample-data";
+import { buildCiceroStageContext, type CiceroStageContext } from "./domain/cicero";
 import { STAGE_LABELS, STAGES, type ParsedWorkspace, type StageKey, type Thesis, parseWorkspaceInventory } from "./domain/topos";
 import type { AppState, ScanDiagnostic, WorkspaceInventory } from "./domain/scan";
 import { type ToposCommands, tauriCommands } from "./tauri";
@@ -34,6 +35,7 @@ export function App({ commands = tauriCommands }: AppProps) {
   const workspace = useMemo(() => parseWorkspaceInventory(inventory), [inventory]);
   const selectedThesis = workspace.theses.find((thesis) => thesis.id === selectedThesisId) ?? workspace.theses[0];
   const activeStage = selectedThesis?.stageArtifacts.find((artifact) => artifact.stage === selectedStage);
+  const ciceroContext = selectedThesis ? buildCiceroStageContext(selectedThesis, selectedStage) : undefined;
 
   useEffect(() => {
     let cancelled = false;
@@ -241,7 +243,10 @@ export function App({ commands = tauriCommands }: AppProps) {
               )}
             </article>
 
-            <ResumePanel thesis={selectedThesis} />
+            <div className="side-stack">
+              {ciceroContext ? <CiceroPanel context={ciceroContext} /> : null}
+              <ResumePanel thesis={selectedThesis} />
+            </div>
           </section>
         ) : (
           <div className="empty-state wide">No theses found in this workspace.</div>
@@ -288,6 +293,58 @@ function PortfolioBoard({
         );
       })}
     </section>
+  );
+}
+
+function CiceroPanel({ context }: { context: CiceroStageContext }) {
+  return (
+    <aside className="cicero-panel" aria-label="Cicero">
+      <div className="section-heading">
+        <span className="eyebrow">Cicero</span>
+        <h2>Stage counsel</h2>
+      </div>
+      <p className="cicero-mission">{context.mission}</p>
+
+      <div className="context-block">
+        <h3>Inputs in use</h3>
+        <ul className="input-list">
+          {context.contextInputs.map((input) => (
+            <li key={input.stage} className={input.present ? "input-row present" : "input-row missing"}>
+              <span>
+                <strong>{input.label}</strong>
+                <small>{input.relativePath ?? "Missing artifact"}</small>
+              </span>
+              {input.excerpt ? <p>{input.excerpt}</p> : null}
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      {context.missingInputs.length ? (
+        <div className="context-block">
+          <h3>Missing inputs</h3>
+          <ul>
+            {context.missingInputs.map((input) => (
+              <li key={input.stage}>{input.action}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
+      <div className="context-block">
+        <h3>Next moves</h3>
+        <ul>
+          {context.nextMoves.map((move) => (
+            <li key={move}>{move}</li>
+          ))}
+        </ul>
+      </div>
+
+      <div className="context-block">
+        <h3>Future wrapper</h3>
+        <p>{context.wrapperHook}</p>
+      </div>
+    </aside>
   );
 }
 

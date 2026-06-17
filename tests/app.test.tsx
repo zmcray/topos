@@ -47,6 +47,28 @@ describe("App", () => {
     expect((await screen.findAllByText("Refreshed")).length).toBeGreaterThan(0);
     await waitFor(() => expect(screen.getByText("ScanBudgetExceeded")).toBeInTheDocument());
   });
+
+  it("renders Cicero context for the selected stage and updates it on stage changes", async () => {
+    render(<App commands={commands()} />);
+
+    expect(await screen.findByText("Cicero")).toBeInTheDocument();
+    expect(screen.getByText("Stage counsel")).toBeInTheDocument();
+    expect(screen.getByText("Future wrapper")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Proof No artifact yet/i }));
+
+    await waitFor(() => expect(screen.getByText("Build the proof dossier around the spine and locked beats.")).toBeInTheDocument());
+    expect(screen.getByText("Inputs in use")).toBeInTheDocument();
+  });
+
+  it("shows missing Cicero inputs without crashing sparse workspaces", async () => {
+    render(<App commands={commands()} />);
+
+    fireEvent.click(screen.getByRole("button", { name: /Beats No artifact yet/i }));
+
+    await waitFor(() => expect(screen.getByText("Missing inputs")).toBeInTheDocument());
+    expect(screen.getByText(/Create or load Beats/)).toBeInTheDocument();
+  });
 });
 
 function commands(overrides: Partial<ToposCommands> = {}): ToposCommands {
