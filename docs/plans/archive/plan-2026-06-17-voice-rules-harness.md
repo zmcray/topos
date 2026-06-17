@@ -135,3 +135,22 @@ Rollback:
 - Removing the new domain module and UI panel returns the app to the MCR-269 draft canvas without changing persisted data.
 
 NO UNRESOLVED DECISIONS
+
+## Outcome
+
+Shipped in stacked PR https://github.com/zmcray/topos/pull/4 against `zack/mcr-269-draftingmarkup-canvas`.
+
+Implemented a pure TypeScript voice/rules harness over scanned markdown files. The app now loads canonical `ai-tells.md` and `voice-and-style.md` files plus user-authored `voice-rules.md`, `house-rules.md`, `topos-rules.md`, or `rules.md` files, extracts literal phrases from supported list-item syntax, and reports draft violations with match text, source path, line, and excerpt.
+
+The draft canvas now includes a `Voice & rules` panel, the eval stage shows an `Eval voice signal`, and `00_Context` rule files stay out of the thesis board while remaining available from the raw scan inventory.
+
+Verification passed:
+
+- `npm test`
+- `npm run typecheck`
+- `npm run build` (passes with Vite chunk-size warning from CodeMirror)
+- `cargo test --manifest-path src-tauri/Cargo.toml`
+- `git diff --check`
+- `curl -I --max-time 10 http://127.0.0.1:1420/`
+
+Residuals: none filed.

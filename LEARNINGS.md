@@ -47,3 +47,18 @@ What the plan missed:
 New pattern:
 
 - For local markdown writes, pass both the thesis folder and optional target path, normalize both as plain relative paths, require the target to start with the thesis folder, reject symlinks, and require a modified-time token before overwriting.
+
+## 2026-06-17 — M2 Voice Rules Harness
+
+What worked:
+
+- Keeping rule evaluation as a pure TypeScript inventory transform let the app reuse the scanner without adding another Tauri command or permission surface.
+- Treating `00_Context` as raw workspace context instead of a thesis kept the portfolio board clean while preserving those files for rule loading.
+
+What the plan missed:
+
+- The draft canvas tests needed selection/save waits once the panel added more rerenders around the editor. Querying the current DOM node inside `waitFor` made those tests stable.
+
+New pattern:
+
+- For user-editable rule config, load markdown files from raw scan inventory, parse only explicit list-item patterns, match them literally, and make missing rule files a non-blocking status rather than an app error.
