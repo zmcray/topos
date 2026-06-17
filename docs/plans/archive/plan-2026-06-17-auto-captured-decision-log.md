@@ -135,3 +135,21 @@ Rollback:
 - Removing the append command and decision-status UI returns behavior to MCR-270. Existing `DECISIONS.md` files are plain markdown and remain readable.
 
 NO UNRESOLVED DECISIONS
+
+## Outcome
+
+Shipped in PR #5: https://github.com/zmcray/topos/pull/5
+
+- Accepted draft proposals append structured entries to local `<thesis>/DECISIONS.md` files through a guarded Tauri command.
+- Decision logs re-scan into resume context and the draft canvas surfaces pending/captured/error status without blocking accepted edits.
+- The append path validates relative thesis folders, fixed target filename, symlink/non-file targets, and the markdown size limit.
+
+Verification:
+
+- `npm test` passed: 35 tests.
+- `npm run typecheck` passed.
+- `npm run build` passed; Vite emitted the existing non-failing large chunk warning.
+- `cargo test --manifest-path src-tauri/Cargo.toml` passed: 14 Rust tests.
+- `git diff --check` passed.
+
+Residuals filed: none.
