@@ -1,6 +1,7 @@
 use std::sync::Mutex;
 
 pub mod commands;
+pub mod draft_writer;
 pub mod scanner;
 pub mod settings;
 pub mod types;
@@ -15,6 +16,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::choose_workspace,
             commands::scan_workspace,
+            commands::save_draft,
             commands::load_app_state,
             commands::save_selection,
             commands::clear_workspace

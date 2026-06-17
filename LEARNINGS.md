@@ -31,3 +31,19 @@ What the plan missed:
 New pattern:
 
 - For stage-aware agents, define a typed stage context object with mission, required inputs, missing-input recovery moves, wrapper hook, and compact prompt bullets before connecting any live model call.
+
+## 2026-06-17 — M2 Drafting/Markup Canvas
+
+What worked:
+
+- Using CodeMirror directly kept drafting scope on the writing workflow instead of drifting into a custom editor build.
+- Keeping notes/proposals as pure draft-domain transforms made the JSDOM app tests stable while still covering the user-visible accept/reject and save paths.
+
+What the plan missed:
+
+- The write boundary needed stricter same-thesis validation in addition to root containment; otherwise a valid workspace-relative markdown path could write into another thesis folder.
+- Existing-file saves must reject missing modified-time expectations, not merely check stale expectations when provided.
+
+New pattern:
+
+- For local markdown writes, pass both the thesis folder and optional target path, normalize both as plain relative paths, require the target to start with the thesis folder, reject symlinks, and require a modified-time token before overwriting.

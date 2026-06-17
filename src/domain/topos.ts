@@ -34,6 +34,7 @@ export interface StageArtifact {
   exists: boolean;
   fileId?: string;
   relativePath?: string;
+  modifiedAt?: number;
   title?: string;
   content?: string;
   headings: Heading[];
@@ -143,6 +144,7 @@ function buildThesis(folder: string, files: WorkspaceFile[]): Thesis {
       exists: Boolean(file),
       fileId: file?.id,
       relativePath: file?.relativePath,
+      modifiedAt: file?.modifiedAt,
       title: file ? extractTitle(file.content) ?? readableName(stripExtension(file.name)) : undefined,
       content: file?.content,
       headings: file ? extractHeadings(file.content) : []
@@ -165,8 +167,15 @@ function buildThesis(folder: string, files: WorkspaceFile[]): Thesis {
 }
 
 function matchStage(file: WorkspaceFile): StageKey | undefined {
-  const target = `${file.relativePath} ${file.name}`.toLowerCase();
+  const name = file.name.toLowerCase();
 
+  for (const stage of STAGES) {
+    if (STAGE_KEYWORDS[stage].some((keyword) => name.includes(keyword))) {
+      return stage;
+    }
+  }
+
+  const target = file.relativePath.toLowerCase();
   for (const stage of STAGES) {
     if (STAGE_KEYWORDS[stage].some((keyword) => target.includes(keyword))) {
       return stage;

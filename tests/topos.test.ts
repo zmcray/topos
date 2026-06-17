@@ -91,6 +91,16 @@ describe("parseWorkspaceInventory", () => {
 
     expect(parseWorkspaceInventory(inventory).diagnostics[0].code).toBe("ScanBudgetExceeded");
   });
+
+  it("prefers the markdown filename over thesis folder keywords when matching stages", () => {
+    const parsed = parseWorkspaceInventory(
+      baseInventory([file("workspace-thesis/draft.md", "# Draft\n\nThe draft body.")])
+    );
+
+    const artifact = parsed.theses[0].stageArtifacts.find((candidate) => candidate.stage === "draft");
+    expect(artifact?.exists).toBe(true);
+    expect(artifact?.relativePath).toBe("workspace-thesis/draft.md");
+  });
 });
 
 function file(relativePath: string, content: string): WorkspaceInventory["files"][number] {
