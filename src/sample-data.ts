@@ -1,0 +1,69 @@
+import type { WorkspaceInventory } from "./domain/scan";
+
+export const sampleInventory: WorkspaceInventory = {
+  workspacePath: "sample://topos",
+  summary: {
+    workspaceName: "Sample Thesis Factory",
+    workspacePath: "sample://topos",
+    filesRead: 6,
+    skippedFiles: 0,
+    totalBytes: 8420,
+    scannedAt: new Date("2026-06-17T12:00:00-04:00").toISOString()
+  },
+  diagnostics: [],
+  files: [
+    {
+      id: "operator-capture",
+      relativePath: "operator-moment/capture.md",
+      name: "capture.md",
+      directory: "operator-moment",
+      sizeBytes: 800,
+      content: "# Operator's Moment\n\nThe market is over-indexing on software abstraction and underpricing operators who can buy, build, and hold real cash-flowing assets."
+    },
+    {
+      id: "operator-spine",
+      relativePath: "operator-moment/spine.md",
+      name: "spine.md",
+      directory: "operator-moment",
+      sizeBytes: 1300,
+      content:
+        "# Operator's Moment\n\n## Thesis Sentence\n\nThe next durable edge belongs to operators who can combine acquisition discipline with AI-speed execution without becoming software tourists.\n\n## Argument Spine\n\nCapital is cheap only when the operator can prove judgment, cadence, and compounding systems."
+    },
+    {
+      id: "operator-beats",
+      relativePath: "operator-moment/beats.md",
+      name: "beats.md",
+      directory: "operator-moment",
+      sizeBytes: 920,
+      content:
+        "# Locked Beats\n\n- The SaaS arbitrage window compressed.\n- Holdco execution still rewards taste, speed, and discipline.\n- AI changes the operating leverage, not the underwriting obligation.\n\n## Decisions\n\n- Decided to center the paper on operating cadence, not tool novelty."
+    },
+    {
+      id: "operator-proof",
+      relativePath: "operator-moment/proof-dossier.md",
+      name: "proof-dossier.md",
+      directory: "operator-moment",
+      sizeBytes: 1600,
+      content:
+        "# Proof Dossier\n\n## Evidence\n\nSmall acquisition targets still fail for basic operating reasons: weak handoff, unclear pricing power, and no system for repeated decision quality."
+    },
+    {
+      id: "absorption-spine",
+      relativePath: "absorption-gap/premise.md",
+      name: "premise.md",
+      directory: "absorption-gap",
+      sizeBytes: 1100,
+      content:
+        "# Absorption Gap\n\n## Thesis Sentence\n\nThe bottleneck in AI adoption is not model power; it is organizational absorption capacity.\n\n## Argument Spine\n\nTeams get leverage only when they can convert model output into trusted workflow changes."
+    },
+    {
+      id: "absorption-draft",
+      relativePath: "absorption-gap/draft.md",
+      name: "draft.md",
+      directory: "absorption-gap",
+      sizeBytes: 2700,
+      content:
+        "# Draft\n\nThe absorption gap shows up after the demo, when the work has to survive inside the operating system of the company.\n\n## Decisions\n\n- Locked the audience as operators, not AI vendors."
+    }
+  ]
+};

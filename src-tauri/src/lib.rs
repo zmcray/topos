@@ -1,0 +1,24 @@
+use std::sync::Mutex;
+
+pub mod commands;
+pub mod scanner;
+pub mod settings;
+pub mod types;
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    let settings = settings::load_settings().unwrap_or_default();
+
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .manage(Mutex::new(settings))
+        .invoke_handler(tauri::generate_handler![
+            commands::choose_workspace,
+            commands::scan_workspace,
+            commands::load_app_state,
+            commands::save_selection,
+            commands::clear_workspace
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running Topos");
+}

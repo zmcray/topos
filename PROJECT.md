@@ -12,7 +12,7 @@ A workspace that makes a portfolio of in-flight theses legible and resumable ove
 **Latest PRD:** [Topos MVP](docs/strategy/2026-06-17-topos-mvp-prd.md) (v1, shipped 2026-06-17)
 **Linear Project:** https://linear.app/mcraygroup/project/topos-81f9d56f4dcc
 **Project Registry:** https://app.notion.com/p/382e3aa05a838185ac58c132ad7cf9e9
-**Stage:** Scoped (PRD shipped to Linear; build ready)
+**Stage:** M1 Legibility implemented; PR open
 **Council mode:** Selective Expansion
 
 ## Naming
@@ -50,3 +50,6 @@ Scoped. PRD shipped to Linear with 10 MVP issues and 5 deferred backlog issues. 
 |------|---------------|
 | 2026-06-17 | Repo wired into build system. Linear: Topos. GitHub: none. |
 | 2026-06-17 | Topos MVP PRD shipped to Linear: MCR-264 through MCR-278. Initiative: MANUAL-PENDING. |
+| 2026-06-17 | M1 Legibility build started on `feat/m1-legibility`; CEO and engineering plan reviews cleared. |
+| 2026-06-17 | M1 Legibility implemented and verified; plan archived at `docs/plans/archive/plan-2026-06-17-m1-legibility.md`. |
+| 2026-06-17 | PR opened: https://github.com/zmcray/topos/pull/1. GitHub checks: none configured. |

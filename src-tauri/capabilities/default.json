@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Minimal capability for the Topos main window. M1 grants no frontend fs, shell, opener, http, or broad store permissions.",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}
