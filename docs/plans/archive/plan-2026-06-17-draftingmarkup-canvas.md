@@ -355,3 +355,20 @@ Critical gaps: 0.
 - **VERDICT:** CEO + ENG CLEARED — ready to implement.
 
 NO UNRESOLVED DECISIONS
+
+## Outcome
+
+Shipped in stacked PR https://github.com/zmcray/topos/pull/3 against `zack/mcr-268-context-aware-stage-agent`.
+
+Implemented a CodeMirror-backed draft canvas for the draft stage, local inline note insertion, deterministic local tightening proposals with accept/reject controls, and a narrow `save_draft` Tauri command. The Rust write boundary validates markdown targets, keeps writes inside the selected thesis folder, rejects symlinks and traversal, caps write size, and requires modified-time freshness before overwriting an existing draft.
+
+Verification passed:
+
+- `npm test`
+- `npm run typecheck`
+- `npm run build` (passes with Vite chunk-size warning from CodeMirror)
+- `cargo test --manifest-path src-tauri/Cargo.toml`
+- `git diff --check`
+- `curl -I --max-time 10 http://127.0.0.1:1420/`
+
+Residuals: none filed.
