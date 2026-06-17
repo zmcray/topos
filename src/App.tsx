@@ -5,12 +5,27 @@ import {
   FolderOpen,
   PanelLeft,
   RefreshCw,
-  RotateCcw
+  RotateCcw,
+  Save,
+  Sparkles,
+  StickyNote,
+  X
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
+import { MarkdownEditor } from "./components/MarkdownEditor";
 import { sampleInventory } from "./sample-data";
 import { buildCiceroStageContext, type CiceroStageContext } from "./domain/cicero";
+import {
+  applyDraftProposal,
+  buildDraftCanvasState,
+  createTighteningProposal,
+  draftWordCount,
+  insertDraftNote,
+  type DraftCanvasState,
+  type DraftProposal,
+  type DraftSelection
+} from "./domain/draft";
 import { STAGE_LABELS, STAGES, type ParsedWorkspace, type StageKey, type Thesis, parseWorkspaceInventory } from "./domain/topos";
 import type { AppState, ScanDiagnostic, WorkspaceInventory } from "./domain/scan";
 import { type ToposCommands, tauriCommands } from "./tauri";
@@ -36,6 +51,14 @@ export function App({ commands = tauriCommands }: AppProps) {
   const selectedThesis = workspace.theses.find((thesis) => thesis.id === selectedThesisId) ?? workspace.theses[0];
   const activeStage = selectedThesis?.stageArtifacts.find((artifact) => artifact.stage === selectedStage);
   const ciceroContext = selectedThesis ? buildCiceroStageContext(selectedThesis, selectedStage) : undefined;
+  const draftCanvasState = selectedThesis ? buildDraftCanvasState(selectedThesis, workspace.workspacePath) : undefined;
+  const [draftText, setDraftText] = useState("");
+  const [draftSelection, setDraftSelection] = useState<DraftSelection>({ from: 0, to: 0, text: "" });
+  const [draftNote, setDraftNote] = useState("tighten this");
+  const [draftProposal, setDraftProposal] = useState<DraftProposal>();
+  const [draftSaveStatus, setDraftSaveStatus] = useState<"idle" | "dirty" | "saving" | "saved">("idle");
+  const [draftError, setDraftError] = useState<AppError>();
+  const draftLoadKey = `${selectedThesis?.id ?? "none"}:${selectedStage}:${draftCanvasState?.relativePath ?? "new"}`;
 
   useEffect(() => {
     let cancelled = false;
@@ -88,6 +111,16 @@ export function App({ commands = tauriCommands }: AppProps) {
       setSelectedStage(selectedThesis.currentStage);
     }
   }, [selectedStage, selectedThesis]);
+
+  useEffect(() => {
+    if (selectedStage !== "draft" || !draftCanvasState) return;
+
+    setDraftText(draftCanvasState.content);
+    setDraftSelection({ from: 0, to: 0, text: "" });
+    setDraftProposal(undefined);
+    setDraftSaveStatus("idle");
+    setDraftError(undefined);
+  }, [draftLoadKey, selectedStage]);
 
   async function chooseWorkspace() {
     setIsLoading(true);
@@ -148,6 +181,64 @@ export function App({ commands = tauriCommands }: AppProps) {
     setSelectedStage(stage);
     if (selectedThesis) {
       setAppState(await commands.saveSelection(selectedThesis.id, stage));
+    }
+  }
+
+  function updateDraftText(value: string) {
+    setDraftText(value);
+    setDraftSaveStatus("dirty");
+    setDraftError(undefined);
+  }
+
+  function addDraftNote() {
+    const nextText = insertDraftNote(draftText, draftSelection, draftNote);
+    if (nextText === draftText) return;
+    updateDraftText(nextText);
+    setDraftProposal(undefined);
+  }
+
+  function proposeDraftEdit() {
+    try {
+      setDraftProposal(createTighteningProposal(draftText, draftSelection));
+      setDraftError(undefined);
+    } catch (caught) {
+      setDraftError(normalizeError(caught));
+    }
+  }
+
+  function acceptDraftProposal() {
+    if (!draftProposal) return;
+    try {
+      updateDraftText(applyDraftProposal(draftText, draftProposal, "accept"));
+      setDraftProposal(undefined);
+    } catch (caught) {
+      setDraftError(normalizeError(caught));
+    }
+  }
+
+  function rejectDraftProposal() {
+    if (!draftProposal) return;
+    setDraftText(applyDraftProposal(draftText, draftProposal, "reject"));
+    setDraftProposal(undefined);
+  }
+
+  async function saveDraft() {
+    if (!selectedThesis || !draftCanvasState?.writable || draftSaveStatus === "saving") return;
+
+    setDraftSaveStatus("saving");
+    setDraftError(undefined);
+    try {
+      const nextInventory = await commands.saveDraft(
+        selectedThesis.folder,
+        draftCanvasState.relativePath,
+        draftCanvasState.modifiedAt,
+        draftText
+      );
+      setInventory(nextInventory);
+      setDraftSaveStatus("saved");
+    } catch (caught) {
+      setDraftError(normalizeError(caught));
+      setDraftSaveStatus("dirty");
     }
   }
 
@@ -224,24 +315,27 @@ export function App({ commands = tauriCommands }: AppProps) {
               </div>
             </div>
 
-            <article className="reader">
-              <div className="section-heading">
-                <span className="eyebrow">{activeStage?.label ?? STAGE_LABELS[selectedStage]}</span>
-                <h2>{activeStage?.title ?? "Missing artifact"}</h2>
-              </div>
-              {activeStage?.exists ? (
-                <>
-                  <div className="heading-strip">
-                    {activeStage.headings.slice(0, 8).map((heading) => (
-                      <span key={`${heading.line}-${heading.text}`}>{heading.text}</span>
-                    ))}
-                  </div>
-                  <pre>{activeStage.content}</pre>
-                </>
-              ) : (
-                <div className="empty-state">No markdown artifact matched this stage.</div>
-              )}
-            </article>
+            {selectedStage === "draft" && draftCanvasState ? (
+              <DraftCanvas
+                state={draftCanvasState}
+                value={draftText}
+                selection={draftSelection}
+                note={draftNote}
+                proposal={draftProposal}
+                status={draftSaveStatus}
+                error={draftError}
+                onChange={updateDraftText}
+                onSelectionChange={setDraftSelection}
+                onNoteChange={setDraftNote}
+                onAddNote={addDraftNote}
+                onPropose={proposeDraftEdit}
+                onAccept={acceptDraftProposal}
+                onReject={rejectDraftProposal}
+                onSave={() => void saveDraft()}
+              />
+            ) : (
+              <Reader activeStage={activeStage} selectedStage={selectedStage} />
+            )}
 
             <div className="side-stack">
               {ciceroContext ? <CiceroPanel context={ciceroContext} /> : null}
@@ -253,6 +347,143 @@ export function App({ commands = tauriCommands }: AppProps) {
         )}
       </section>
     </main>
+  );
+}
+
+function Reader({ activeStage, selectedStage }: { activeStage?: Thesis["stageArtifacts"][number]; selectedStage: StageKey }) {
+  return (
+    <article className="reader">
+      <div className="section-heading">
+        <span className="eyebrow">{activeStage?.label ?? STAGE_LABELS[selectedStage]}</span>
+        <h2>{activeStage?.title ?? "Missing artifact"}</h2>
+      </div>
+      {activeStage?.exists ? (
+        <>
+          <div className="heading-strip">
+            {activeStage.headings.slice(0, 8).map((heading) => (
+              <span key={`${heading.line}-${heading.text}`}>{heading.text}</span>
+            ))}
+          </div>
+          <pre>{activeStage.content}</pre>
+        </>
+      ) : (
+        <div className="empty-state">No markdown artifact matched this stage.</div>
+      )}
+    </article>
+  );
+}
+
+function DraftCanvas({
+  state,
+  value,
+  selection,
+  note,
+  proposal,
+  status,
+  error,
+  onChange,
+  onSelectionChange,
+  onNoteChange,
+  onAddNote,
+  onPropose,
+  onAccept,
+  onReject,
+  onSave
+}: {
+  state: DraftCanvasState;
+  value: string;
+  selection: DraftSelection;
+  note: string;
+  proposal?: DraftProposal;
+  status: "idle" | "dirty" | "saving" | "saved";
+  error?: AppError;
+  onChange(value: string): void;
+  onSelectionChange(selection: DraftSelection): void;
+  onNoteChange(value: string): void;
+  onAddNote(): void;
+  onPropose(): void;
+  onAccept(): void;
+  onReject(): void;
+  onSave(): void;
+}) {
+  const wordCount = draftWordCount(value);
+  const statusLabel = status === "dirty" ? "Unsaved" : status === "saving" ? "Saving" : status === "saved" ? "Saved" : "Ready";
+  const canSave = state.writable && status === "dirty";
+
+  return (
+    <article className="reader draft-canvas">
+      <div className="draft-topbar">
+        <div className="section-heading">
+          <span className="eyebrow">Draft Canvas</span>
+          <h2>{state.title}</h2>
+        </div>
+        <div className="draft-meta">
+          <span>{state.relativePath ?? "new draft"}</span>
+          <span>{wordCount} words</span>
+          <strong>{state.writable ? statusLabel : "Sample only"}</strong>
+        </div>
+      </div>
+
+      <div className="draft-actions">
+        <label className="draft-note-field">
+          <span>Note</span>
+          <input
+            value={note}
+            onChange={(event) => onNoteChange(event.currentTarget.value)}
+            aria-label="Note"
+            disabled={!state.writable}
+          />
+        </label>
+        <button type="button" onClick={onAddNote} disabled={!state.writable}>
+          <StickyNote size={15} />
+          Add note
+        </button>
+        <button type="button" onClick={onPropose} disabled={!state.writable || !selection.text.trim()}>
+          <Sparkles size={15} />
+          Propose edit
+        </button>
+        <button type="button" className="primary-action" onClick={onSave} disabled={!canSave}>
+          <Save size={15} />
+          Save
+        </button>
+      </div>
+
+      {proposal ? (
+        <div className="proposal-strip">
+          <div>
+            <strong>{proposal.label}</strong>
+            <p>{proposal.replacement}</p>
+          </div>
+          <div>
+            <button type="button" onClick={onAccept}>
+              <Check size={15} />
+              Accept
+            </button>
+            <button type="button" onClick={onReject}>
+              <X size={15} />
+              Reject
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {error ? (
+        <div className="inline-error">
+          <AlertTriangle size={16} />
+          <span>
+            <strong>{error.code}</strong> {error.message}
+          </span>
+        </div>
+      ) : null}
+
+      <MarkdownEditor
+        ariaLabel="Draft markdown"
+        value={value}
+        disabled={!state.writable}
+        onChange={onChange}
+        onSelectionChange={onSelectionChange}
+      />
+    </article>
   );
 }
 

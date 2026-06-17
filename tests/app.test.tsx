@@ -69,12 +69,102 @@ describe("App", () => {
     await waitFor(() => expect(screen.getByText("Missing inputs")).toBeInTheDocument());
     expect(screen.getByText(/Create or load Beats/)).toBeInTheDocument();
   });
+
+  it("renders the draft canvas and saves draft changes through the command boundary", async () => {
+    const initial = inventoryFor("workspace-thesis", "# Draft\n\nOpening line.", "draft.md", 42);
+    const saved = inventoryFor("workspace-thesis", "# Draft\n\nOpening line.\n\nNext line.", "draft.md", 43);
+    const fakeCommands = commands({
+      loadAppState: vi.fn().mockResolvedValue({
+        workspacePath: "/tmp/topos",
+        lastThesisId: "workspace-thesis",
+        lastStage: "draft"
+      }),
+      scanWorkspace: vi.fn().mockResolvedValue(initial),
+      saveDraft: vi.fn().mockResolvedValue(saved)
+    });
+
+    render(<App commands={fakeCommands} />);
+
+    const editor = await screen.findByLabelText("Draft markdown");
+    fireEvent.change(editor, { target: { value: "# Draft\n\nOpening line.\n\nNext line." } });
+
+    expect(screen.getByText("Unsaved")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() =>
+      expect(fakeCommands.saveDraft).toHaveBeenCalledWith(
+        "workspace-thesis",
+        "workspace-thesis/draft.md",
+        42,
+        "# Draft\n\nOpening line.\n\nNext line."
+      )
+    );
+    expect(await screen.findByText("Saved")).toBeInTheDocument();
+  });
+
+  it("inserts inline notes and accepts or rejects local draft proposals", async () => {
+    const draft = "# Draft\n\nThis is really very important for operators.";
+    const fakeCommands = commands({
+      loadAppState: vi.fn().mockResolvedValue({
+        workspacePath: "/tmp/topos",
+        lastThesisId: "workspace-thesis",
+        lastStage: "draft"
+      }),
+      scanWorkspace: vi.fn().mockResolvedValue(inventoryFor("workspace-thesis", draft, "draft.md", 42))
+    });
+
+    render(<App commands={fakeCommands} />);
+
+    const editor = (await screen.findByLabelText("Draft markdown")) as HTMLTextAreaElement;
+    const important = editor.value.indexOf("This is really very important");
+    editor.setSelectionRange(important, important + "This is really very important for operators.".length);
+    fireEvent.select(editor);
+    fireEvent.click(screen.getByRole("button", { name: "Propose edit" }));
+
+    expect(await screen.findByText("Proposed edit")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Accept" }));
+
+    await waitFor(() => expect(editor.value).toContain("This is important for operators."));
+
+    editor.setSelectionRange(editor.value.length, editor.value.length);
+    fireEvent.select(editor);
+    fireEvent.change(screen.getByLabelText("Note"), { target: { value: "tighten this" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add note" }));
+
+    await waitFor(() => expect(editor.value).toContain("<!-- note: tighten this -->"));
+  });
+
+  it("keeps dirty draft text visible when save reports a conflict", async () => {
+    const fakeCommands = commands({
+      loadAppState: vi.fn().mockResolvedValue({
+        workspacePath: "/tmp/topos",
+        lastThesisId: "workspace-thesis",
+        lastStage: "draft"
+      }),
+      scanWorkspace: vi.fn().mockResolvedValue(inventoryFor("workspace-thesis", "# Draft\n\nOriginal.", "draft.md", 42)),
+      saveDraft: vi.fn().mockRejectedValue({
+        code: "DraftWriteConflict",
+        message: "Draft changed on disk. Refresh before saving."
+      })
+    });
+
+    render(<App commands={fakeCommands} />);
+
+    const editor = (await screen.findByLabelText("Draft markdown")) as HTMLTextAreaElement;
+    fireEvent.change(editor, { target: { value: "# Draft\n\nLocal edit." } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(await screen.findByText("DraftWriteConflict")).toBeInTheDocument();
+    expect(editor.value).toContain("Local edit.");
+    expect(screen.getByText("Unsaved")).toBeInTheDocument();
+  });
 });
 
 function commands(overrides: Partial<ToposCommands> = {}): ToposCommands {
   return {
     chooseWorkspace: vi.fn().mockRejectedValue(new Error("not configured")),
     scanWorkspace: vi.fn().mockRejectedValue(new Error("not configured")),
+    saveDraft: vi.fn().mockRejectedValue(new Error("not configured")),
     loadAppState: vi.fn().mockResolvedValue({}),
     saveSelection: vi.fn().mockResolvedValue({}),
     clearWorkspace: vi.fn().mockResolvedValue({}),
@@ -82,17 +172,19 @@ function commands(overrides: Partial<ToposCommands> = {}): ToposCommands {
   };
 }
 
-function inventoryFor(folder: string, content: string): WorkspaceInventory {
+function inventoryFor(folder: string, content: string, name = "premise.md", modifiedAt?: number): WorkspaceInventory {
+  const relativePath = `${folder}/${name}`;
   return {
     workspacePath: "/tmp/topos",
     diagnostics: [],
     files: [
       {
-        id: `${folder}/premise.md`,
-        relativePath: `${folder}/premise.md`,
-        name: "premise.md",
+        id: relativePath,
+        relativePath,
+        name,
         directory: folder,
         sizeBytes: content.length,
+        modifiedAt,
         content
       }
     ],
