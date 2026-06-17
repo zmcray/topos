@@ -62,3 +62,19 @@ What the plan missed:
 New pattern:
 
 - For user-editable rule config, load markdown files from raw scan inventory, parse only explicit list-item patterns, match them literally, and make missing rule files a non-blocking status rather than an app error.
+
+## 2026-06-17 — M2 Auto-Captured Decision Log
+
+What worked:
+
+- Capturing only accepted draft proposals kept the decision log useful without turning normal typing, saves, notes, or rejected edits into noise.
+- Reusing the scan-after-write pattern made new `DECISIONS.md` entries immediately available to resume context without adding another frontend data path.
+
+What the plan missed:
+
+- Broken symlinks need direct `symlink_metadata` validation; `Path::exists()` can miss them before an append opens the path.
+- App tests that inspect derived panels should wait for the settled restored-workspace state, not the first panel render.
+
+New pattern:
+
+- For local decision logs, keep the frontend decision builder pure, send only structured accepted-decision fields over Tauri, and let Rust own fixed-target append validation plus the re-scan.

@@ -1,6 +1,7 @@
 use std::sync::Mutex;
 
 pub mod commands;
+pub mod decision_log;
 pub mod draft_writer;
 pub mod scanner;
 pub mod settings;
@@ -17,6 +18,7 @@ pub fn run() {
             commands::choose_workspace,
             commands::scan_workspace,
             commands::save_draft,
+            commands::append_decision,
             commands::load_app_state,
             commands::save_selection,
             commands::clear_workspace

@@ -7,12 +7,12 @@ A workspace that makes a portfolio of in-flight theses legible and resumable ove
 | Field | Value |
 |-------|-------|
 | Linear | https://linear.app/mcraygroup/project/topos-81f9d56f4dcc |
-| GitHub | none |
+| GitHub | https://github.com/zmcray/topos |
 
 **Latest PRD:** [Topos MVP](docs/strategy/2026-06-17-topos-mvp-prd.md) (v1, shipped 2026-06-17)
 **Linear Project:** https://linear.app/mcraygroup/project/topos-81f9d56f4dcc
 **Project Registry:** https://app.notion.com/p/382e3aa05a838185ac58c132ad7cf9e9
-**Stage:** M2 Yours in progress; MCR-268 context-aware stage agent build started
+**Stage:** M2 Yours in review; MCR-268 through MCR-271 PR stack open
 **Council mode:** Selective Expansion
 
 ## Naming
@@ -42,7 +42,7 @@ Infrastructure for the buy-build-hold thesis engine, not a return to the retired
 
 ## Current Status
 
-Scoped. PRD shipped to Linear with 10 MVP issues and 5 deferred backlog issues. Linear Initiative is manual-pending because the connector could not create initiatives in this session.
+M2 Yours implemented and in review: MCR-268 through MCR-271 are linked to PRs #2-#5, with local verification green and no residuals filed.
 
 ## Build Log
 
@@ -54,3 +54,8 @@ Scoped. PRD shipped to Linear with 10 MVP issues and 5 deferred backlog issues. 
 | 2026-06-17 | M1 Legibility implemented and verified; plan archived at `docs/plans/archive/plan-2026-06-17-m1-legibility.md`. |
 | 2026-06-17 | PR opened: https://github.com/zmcray/topos/pull/1. GitHub checks: none configured. |
 | 2026-06-17 | MCR-268 Context-aware stage agent build started on `zack/mcr-268-context-aware-stage-agent`; plan reviews cleared in `docs/plans/plan-2026-06-17-context-aware-stage-agent.md`. |
+| 2026-06-17 | MCR-268 Context-aware stage agent implemented and verified; PR #2 opened against `main`; plan archived at `docs/plans/archive/plan-2026-06-17-context-aware-stage-agent.md`. |
+| 2026-06-17 | MCR-269 Drafting/markup canvas implemented and verified; PR #3 opened against MCR-268; plan archived at `docs/plans/archive/plan-2026-06-17-draftingmarkup-canvas.md`. |
+| 2026-06-17 | MCR-270 Voice & rules harness implemented and verified; PR #4 opened against MCR-269; plan archived at `docs/plans/archive/plan-2026-06-17-voice-rules-harness.md`. |
+| 2026-06-17 | MCR-271 Auto-captured decision log implemented and verified; PR #5 opened against MCR-270; plan archived at `docs/plans/archive/plan-2026-06-17-auto-captured-decision-log.md`. |
+| 2026-06-17 | M2 wrap complete: Linear MCR-268 through MCR-271 moved to In Review; tests passed (`npm test`, `npm run typecheck`, `npm run build`, `cargo test --manifest-path src-tauri/Cargo.toml`); GitHub checks: none reported. |

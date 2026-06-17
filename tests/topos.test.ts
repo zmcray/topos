@@ -112,6 +112,21 @@ describe("parseWorkspaceInventory", () => {
 
     expect(parsed.theses.map((thesis) => thesis.folder)).toEqual(["alpha"]);
   });
+
+  it("includes DECISIONS.md entries in resume context", () => {
+    const parsed = parseWorkspaceInventory(
+      baseInventory([
+        file("alpha/draft.md", "# Alpha\n\nDraft body."),
+        file(
+          "alpha/DECISIONS.md",
+          "# Decisions\n\n## 2026-06-17T20:00:00Z - Draft\n\n- Decision: Accepted draft edit.\n- Why: Local draft proposal accepted in Topos."
+        )
+      ])
+    );
+
+    expect(parsed.theses[0].resumeContext.recentDecisions).toContain("Decision: Accepted draft edit.");
+    expect(parsed.theses[0].resumeContext.contextSignal).toContain("decisions");
+  });
 });
 
 function file(relativePath: string, content: string): WorkspaceInventory["files"][number] {

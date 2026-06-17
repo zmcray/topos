@@ -126,6 +126,7 @@ function groupFilesByThesis(files: WorkspaceFile[]): Map<string, WorkspaceFile[]
 
 function buildThesis(folder: string, files: WorkspaceFile[]): Thesis {
   const stageFiles = new Map<StageKey, WorkspaceFile>();
+  const decisionContent = files.filter(isDecisionFile).map((file) => file.content).join("\n\n");
 
   for (const file of files) {
     const stage = matchStage(file);
@@ -163,8 +164,12 @@ function buildThesis(folder: string, files: WorkspaceFile[]): Thesis {
     currentStage,
     completedStages,
     stageArtifacts,
-    resumeContext: extractResumeContext(stageArtifacts)
+    resumeContext: extractResumeContext(stageArtifacts, decisionContent)
   };
+}
+
+function isDecisionFile(file: WorkspaceFile): boolean {
+  return file.name.toLowerCase() === "decisions.md";
 }
 
 function matchStage(file: WorkspaceFile): StageKey | undefined {
@@ -203,7 +208,7 @@ function deriveCurrentStage(completedStages: StageKey[]): StageKey {
   return firstIncomplete ?? "capture";
 }
 
-function extractResumeContext(artifacts: StageArtifact[]): ResumeContext {
+function extractResumeContext(artifacts: StageArtifact[], decisionContent = ""): ResumeContext {
   const byStage = new Map(artifacts.map((artifact) => [artifact.stage, artifact]));
   const premise = byStage.get("premise")?.content ?? "";
   const beats = byStage.get("beats")?.content ?? "";
@@ -223,7 +228,7 @@ function extractResumeContext(artifacts: StageArtifact[]): ResumeContext {
 
   const lockedBeats = extractBullets(beats).slice(0, 6);
   const proofDossier = extractSectionSnippet(proof, ["proof", "dossier", "evidence", "sources"]) ?? firstMeaningfulLine(proof);
-  const recentDecisions = extractDecisions(allContent).slice(0, 6);
+  const recentDecisions = extractDecisions([allContent, decisionContent].filter(Boolean).join("\n\n")).slice(0, 6);
   const present = [
     thesisSentence && "thesis",
     argumentSpine && "spine",
