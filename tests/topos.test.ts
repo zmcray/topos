@@ -101,6 +101,17 @@ describe("parseWorkspaceInventory", () => {
     expect(artifact?.exists).toBe(true);
     expect(artifact?.relativePath).toBe("workspace-thesis/draft.md");
   });
+
+  it("keeps workspace context rule files out of the thesis board", () => {
+    const parsed = parseWorkspaceInventory(
+      baseInventory([
+        file("00_Context/ai-tells.md", "# AI tells\n\n- Avoid \"unlock value\"."),
+        file("alpha/draft.md", "# Alpha\n\nDraft body.")
+      ])
+    );
+
+    expect(parsed.theses.map((thesis) => thesis.folder)).toEqual(["alpha"]);
+  });
 });
 
 function file(relativePath: string, content: string): WorkspaceInventory["files"][number] {

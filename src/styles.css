@@ -375,7 +375,7 @@ button {
 }
 
 .draft-canvas {
-  grid-template-rows: auto auto auto auto 1fr;
+  grid-template-rows: auto auto auto auto auto 1fr;
 }
 
 .draft-topbar,
@@ -528,6 +528,89 @@ button {
 
 .markdown-editor-fallback:disabled {
   color: #918d83;
+}
+
+.voice-rules-panel {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 13px;
+  border: 1px solid #373733;
+  border-radius: 7px;
+  background: #1c1c1a;
+}
+
+.side-stack .voice-rules-panel {
+  background: #222220;
+}
+
+.rule-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.rule-summary strong,
+.rule-summary span {
+  display: inline-flex;
+  align-items: center;
+  min-height: 25px;
+  padding: 0 8px;
+  border: 1px solid #373733;
+  border-radius: 999px;
+  color: #c9c5ba;
+  background: #252523;
+  font-size: 0.74rem;
+  font-weight: 800;
+}
+
+.rule-summary strong {
+  color: #f0b2a8;
+  border-color: #85514a;
+  background: rgba(200, 111, 96, 0.14);
+}
+
+.rule-empty {
+  margin: 0;
+  color: #918d83;
+  font-size: 0.84rem;
+  line-height: 1.45;
+}
+
+.rule-violations {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rule-violations li {
+  display: grid;
+  gap: 4px;
+  padding: 9px;
+  border: 1px solid #373733;
+  border-left: 3px solid #c86f60;
+  border-radius: 7px;
+  background: #222220;
+}
+
+.rule-violations strong {
+  color: #efeee8;
+  font-size: 0.83rem;
+}
+
+.rule-violations small {
+  color: #918d83;
+  font-family: "IBM Plex Mono", "SFMono-Regular", Consolas, monospace;
+  font-size: 0.7rem;
+}
+
+.rule-violations p {
+  margin: 0;
+  color: #c9c5ba;
+  font-size: 0.84rem;
+  line-height: 1.45;
 }
 
 .context-panel {

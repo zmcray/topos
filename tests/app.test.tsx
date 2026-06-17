@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { App } from "../src/App";
@@ -118,7 +118,13 @@ describe("App", () => {
     const editor = (await screen.findByLabelText("Draft markdown")) as HTMLTextAreaElement;
     const important = editor.value.indexOf("This is really very important");
     editor.setSelectionRange(important, important + "This is really very important for operators.".length);
-    fireEvent.select(editor);
+    fireEvent.select(editor, {
+      target: {
+        selectionStart: important,
+        selectionEnd: important + "This is really very important for operators.".length
+      }
+    });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Propose edit" })).toBeEnabled());
     fireEvent.click(screen.getByRole("button", { name: "Propose edit" }));
 
     expect(await screen.findByText("Proposed edit")).toBeInTheDocument();
@@ -127,7 +133,12 @@ describe("App", () => {
     await waitFor(() => expect(editor.value).toContain("This is important for operators."));
 
     editor.setSelectionRange(editor.value.length, editor.value.length);
-    fireEvent.select(editor);
+    fireEvent.select(editor, {
+      target: {
+        selectionStart: editor.value.length,
+        selectionEnd: editor.value.length
+      }
+    });
     fireEvent.change(screen.getByLabelText("Note"), { target: { value: "tighten this" } });
     fireEvent.click(screen.getByRole("button", { name: "Add note" }));
 
@@ -152,11 +163,59 @@ describe("App", () => {
 
     const editor = (await screen.findByLabelText("Draft markdown")) as HTMLTextAreaElement;
     fireEvent.change(editor, { target: { value: "# Draft\n\nLocal edit." } });
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    const saveButton = screen.getByRole("button", { name: "Save" });
+    await waitFor(() => expect(saveButton).toBeEnabled());
+    fireEvent.click(saveButton);
 
     expect(await screen.findByText("DraftWriteConflict")).toBeInTheDocument();
     expect(editor.value).toContain("Local edit.");
     expect(screen.getByText("Unsaved")).toBeInTheDocument();
+  });
+
+  it("surfaces voice rule violations in the draft canvas", async () => {
+    const fakeCommands = commands({
+      loadAppState: vi.fn().mockResolvedValue({
+        workspacePath: "/tmp/topos",
+        lastThesisId: "workspace-thesis",
+        lastStage: "draft"
+      }),
+      scanWorkspace: vi.fn().mockResolvedValue(
+        inventoryWithFiles([
+          file("workspace-thesis/draft.md", "# Draft\n\nWe can unlock value with a seamless workflow.", 42),
+          file("00_Context/ai-tells.md", "# AI tells\n\n- Avoid \"unlock value\".\n- Avoid \"seamless\".")
+        ])
+      )
+    });
+
+    render(<App commands={fakeCommands} />);
+
+    const panel = await screen.findByRole("region", { name: "Voice & rules" });
+    expect(within(panel).getByText("2 violations")).toBeInTheDocument();
+    expect(within(panel).getByText("unlock value")).toBeInTheDocument();
+    expect(within(panel).getAllByText(/00_Context\/ai-tells\.md/).length).toBeGreaterThan(0);
+  });
+
+  it("surfaces the voice rule signal on the eval stage", async () => {
+    const fakeCommands = commands({
+      loadAppState: vi.fn().mockResolvedValue({
+        workspacePath: "/tmp/topos",
+        lastThesisId: "workspace-thesis",
+        lastStage: "eval"
+      }),
+      scanWorkspace: vi.fn().mockResolvedValue(
+        inventoryWithFiles([
+          file("workspace-thesis/draft.md", "# Draft\n\nThis is a seamless draft.", 42),
+          file("workspace-thesis/eval.md", "# Eval\n\nPending."),
+          file("00_Context/voice-and-style.md", "# Voice\n\n- Never use \"seamless\".")
+        ])
+      )
+    });
+
+    render(<App commands={fakeCommands} />);
+
+    const panel = await screen.findByRole("region", { name: "Eval voice signal" });
+    expect(within(panel).getByText("1 violation")).toBeInTheDocument();
+    expect(within(panel).getByText("seamless")).toBeInTheDocument();
   });
 });
 
@@ -173,28 +232,35 @@ function commands(overrides: Partial<ToposCommands> = {}): ToposCommands {
 }
 
 function inventoryFor(folder: string, content: string, name = "premise.md", modifiedAt?: number): WorkspaceInventory {
-  const relativePath = `${folder}/${name}`;
+  return inventoryWithFiles([file(`${folder}/${name}`, content, modifiedAt)]);
+}
+
+function inventoryWithFiles(files: WorkspaceInventory["files"]): WorkspaceInventory {
   return {
     workspacePath: "/tmp/topos",
     diagnostics: [],
-    files: [
-      {
-        id: relativePath,
-        relativePath,
-        name,
-        directory: folder,
-        sizeBytes: content.length,
-        modifiedAt,
-        content
-      }
-    ],
+    files,
     summary: {
       workspaceName: "Loaded Workspace",
       workspacePath: "/tmp/topos",
-      filesRead: 1,
+      filesRead: files.length,
       skippedFiles: 0,
-      totalBytes: content.length,
+      totalBytes: files.reduce((sum, candidate) => sum + candidate.sizeBytes, 0),
       scannedAt: "2026-06-17T12:00:00.000Z"
     }
+  };
+}
+
+function file(relativePath: string, content: string, modifiedAt?: number): WorkspaceInventory["files"][number] {
+  const parts = relativePath.split("/");
+  const name = parts.at(-1) ?? relativePath;
+  return {
+    id: relativePath,
+    relativePath,
+    name,
+    directory: parts.slice(0, -1).join("/"),
+    sizeBytes: content.length,
+    modifiedAt,
+    content
   };
 }

@@ -85,6 +85,7 @@ const IGNORED_FOLDER_NAMES = new Set([
   "dist",
   "build",
   "target",
+  "00_context",
   "_corpus",
   "paper_template",
   "templates"
