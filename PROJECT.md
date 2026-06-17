@@ -1,0 +1,51 @@
+# Topos
+
+A workspace that makes a portfolio of in-flight theses legible and resumable over the staged writing factory, with a per-stage agent (**Cicero**) and a voice/AI-tells harness. Customer-zero (Zack); external is a deferred hypothesis.
+
+## Identity
+
+| Field | Value |
+|-------|-------|
+| Linear | https://linear.app/mcraygroup/project/topos-81f9d56f4dcc |
+| GitHub | none |
+
+**Latest PRD:** `2026-06-17-topos-mvp-prd.md`
+**Linear Project:** https://linear.app/mcraygroup/project/topos-81f9d56f4dcc
+**Project Registry:** https://app.notion.com/p/382e3aa05a838185ac58c132ad7cf9e9
+**Stage:** Scoped (PRD complete, build deferred until greenlit)
+**Council mode:** Selective Expansion
+
+## Naming
+
+- **Topos** ... the product. Greek for "place": both the seats an argument is drawn from (the *topoi*) and the place your arguments live.
+- **Cicero** ... the host agent / resident rhetor who walks you through the stages. Other personas summonable.
+- **topoi** ... the reusable argument-moves and saved patterns that accumulate in the corpus.
+
+## One thing it does better than anything else
+
+Makes a portfolio of weeks-long, in-flight arguments legible and resumable, and keeps the finished writing unmistakably yours.
+
+## MVP at a glance (10 features, 3 milestones)
+
+- **M1 Legibility:** portfolio board, per-thesis stage pipeline + section nav, resume-with-context, local folder = source of truth.
+- **M2 Yours:** Cicero (context-aware stage agent), drafting/markup canvas (scoped), voice & rules harness, auto-captured decision log.
+- **M3 Rigor:** eval runner (binary + 100-pt depth lens), dirty-flag propagation.
+
+## Open before build
+
+- Who builds it (Zack + AI coding assist, or a contractor) ... determines calendar risk.
+- Build surface (desktop app vs local web server), editor library, agent integration, data-model relationship to the `_Factory` folders.
+
+## Held line
+
+Infrastructure for the buy-build-hold thesis engine, not a return to the retired software-products line. Must not metastasize into a SaaS that eats the pre-deal-one calendar. (Encoded as a Kill Condition in the PRD.)
+
+## Current Status
+
+Scoped. PRD complete; build deferred until greenlit.
+
+## Build Log
+
+| Date | What happened |
+|------|---------------|
+| 2026-06-17 | Repo wired into build system. Linear: Topos. GitHub: none. |
