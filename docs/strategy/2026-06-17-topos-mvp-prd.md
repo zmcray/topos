@@ -7,11 +7,11 @@ scope: project
 type: hybrid
 created: 2026-06-17
 version: 1
-status: approved
+status: shipped
 council_mode: selective
-linear_initiative: null
-linear_project: https://linear.app/mcraygroup/project/topos-81f9d56f4dcc
-linear_issues: []
+linear_initiative: MANUAL-PENDING
+linear_project: eb141d9c-7d27-4bee-9029-ae3b8dad39eb
+linear_issues: [MCR-264, MCR-265, MCR-266, MCR-267, MCR-268, MCR-269, MCR-270, MCR-271, MCR-272, MCR-273, MCR-274, MCR-275, MCR-276, MCR-277, MCR-278]
 project_registry: https://app.notion.com/p/382e3aa05a838185ac58c132ad7cf9e9
 author: Zachary McRay
 ---
@@ -60,21 +60,21 @@ This fits the firm's established split of products (places: Forge, Pulse, Atlas,
 
 | Feature | Status | Milestone | Linear |
 |---|---|---|---|
-| Thesis portfolio board (sidebar + cards by stage) | MVP | M1 | - |
-| Per-thesis stage pipeline + section nav (7 stations) | MVP | M1 | - |
-| Resume-with-context (open thesis, full context loads) | MVP | M1 | - |
-| Local folder = source of truth (files stay markdown) | MVP | M1 | - |
-| Context-aware stage agent (knows stage job + upstream) | MVP | M2 | - |
-| Drafting/markup canvas (scoped, on an editor library) | MVP | M2 | - |
-| Voice & rules harness (house AI-tells + your own) | MVP | M2 | - |
-| Auto-captured decision log (live per stage) | MVP | M2 | - |
-| Eval runner (binary ship-gate + 100-pt depth lens) | MVP | M3 | - |
-| Dirty-flag propagation (upstream edit flags downstream) | MVP | M3 | - |
-| Smart semantic propagation (which beat a change breaks) | Defer | - | - |
-| Voice-learning loop (app learns and updates voice file) | Defer | - | - |
-| Overlap detection across theses | Defer | - | - |
-| Proof-dossier research automation | Defer | - | - |
-| Corpus / golden-pairs few-shot | Defer | - | - |
+| Thesis portfolio board (sidebar + cards by stage) | MVP | M1 | MCR-264 |
+| Per-thesis stage pipeline + section nav (7 stations) | MVP | M1 | MCR-265 |
+| Resume-with-context (open thesis, full context loads) | MVP | M1 | MCR-266 |
+| Local folder = source of truth (files stay markdown) | MVP | M1 | MCR-267 |
+| Context-aware stage agent (knows stage job + upstream) | MVP | M2 | MCR-268 |
+| Drafting/markup canvas (scoped, on an editor library) | MVP | M2 | MCR-269 |
+| Voice & rules harness (house AI-tells + your own) | MVP | M2 | MCR-270 |
+| Auto-captured decision log (live per stage) | MVP | M2 | MCR-271 |
+| Eval runner (binary ship-gate + 100-pt depth lens) | MVP | M3 | MCR-272 |
+| Dirty-flag propagation (upstream edit flags downstream) | MVP | M3 | MCR-273 |
+| Smart semantic propagation (which beat a change breaks) | Defer | - | MCR-274 |
+| Voice-learning loop (app learns and updates voice file) | Defer | - | MCR-275 |
+| Overlap detection across theses | Defer | - | MCR-276 |
+| Proof-dossier research automation | Defer | - | MCR-277 |
+| Corpus / golden-pairs few-shot | Defer | - | MCR-278 |
 | From-scratch Proof-grade editor | Kill | - | - |
 | External / multi-user / accounts | Kill | - | - |
 

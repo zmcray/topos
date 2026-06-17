@@ -9,10 +9,10 @@ A workspace that makes a portfolio of in-flight theses legible and resumable ove
 | Linear | https://linear.app/mcraygroup/project/topos-81f9d56f4dcc |
 | GitHub | none |
 
-**Latest PRD:** `2026-06-17-topos-mvp-prd.md`
+**Latest PRD:** [Topos MVP](docs/strategy/2026-06-17-topos-mvp-prd.md) (v1, shipped 2026-06-17)
 **Linear Project:** https://linear.app/mcraygroup/project/topos-81f9d56f4dcc
 **Project Registry:** https://app.notion.com/p/382e3aa05a838185ac58c132ad7cf9e9
-**Stage:** Scoped (PRD complete, build deferred until greenlit)
+**Stage:** Scoped (PRD shipped to Linear; build ready)
 **Council mode:** Selective Expansion
 
 ## Naming
@@ -42,10 +42,11 @@ Infrastructure for the buy-build-hold thesis engine, not a return to the retired
 
 ## Current Status
 
-Scoped. PRD complete; build deferred until greenlit.
+Scoped. PRD shipped to Linear with 10 MVP issues and 5 deferred backlog issues. Linear Initiative is manual-pending because the connector could not create initiatives in this session.
 
 ## Build Log
 
 | Date | What happened |
 |------|---------------|
 | 2026-06-17 | Repo wired into build system. Linear: Topos. GitHub: none. |
+| 2026-06-17 | Topos MVP PRD shipped to Linear: MCR-264 through MCR-278. Initiative: MANUAL-PENDING. |
