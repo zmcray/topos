@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { App } from "../src/App";
@@ -10,8 +10,31 @@ describe("App", () => {
     render(<App commands={commands()} />);
 
     expect(await screen.findByText("Thesis Portfolio")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Portfolio board" })).toBeInTheDocument();
     expect(screen.getAllByText("Operator's Moment").length).toBeGreaterThan(0);
     expect(screen.getByText("sample://topos")).toBeInTheDocument();
+  });
+
+  it("hides the portfolio board after selecting a thesis", async () => {
+    render(<App commands={commands()} />);
+
+    expect(await screen.findByRole("region", { name: "Portfolio board" })).toBeInTheDocument();
+    await openSampleThesis();
+
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Portfolio board" })).not.toBeInTheDocument());
+    expect(screen.getByText("Stage counsel")).toBeInTheDocument();
+  });
+
+  it("collapses and expands the left rail", async () => {
+    render(<App commands={commands()} />);
+
+    expect(await screen.findByRole("navigation", { name: "Thesis index" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Collapse left rail" }));
+
+    expect(screen.queryByRole("navigation", { name: "Thesis index" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Expand left rail" }));
+
+    expect(await screen.findByRole("navigation", { name: "Thesis index" })).toBeInTheDocument();
   });
 
   it("loads a chosen workspace through the command boundary", async () => {
@@ -50,6 +73,7 @@ describe("App", () => {
 
   it("renders Cicero context for the selected stage and updates it on stage changes", async () => {
     render(<App commands={commands()} />);
+    await openSampleThesis(/Absorption Gap/);
 
     expect(await screen.findByText("Cicero")).toBeInTheDocument();
     expect(screen.getByText("Stage counsel")).toBeInTheDocument();
@@ -57,12 +81,29 @@ describe("App", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Proof No artifact yet/i }));
 
-    await waitFor(() => expect(screen.getByText("Build the proof dossier around the spine and locked beats.")).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getAllByText("Build the proof dossier around the spine and locked beats.").length).toBeGreaterThan(0)
+    );
     expect(screen.getByText("Inputs in use")).toBeInTheDocument();
+  });
+
+  it("uses a top pipeline, chat composer, and lock ledger for spine work", async () => {
+    render(<App commands={commands()} />);
+    await openSampleThesis(/Absorption Gap/);
+
+    expect(await screen.findByRole("navigation", { name: "Absorption Gap pipeline" })).toBeInTheDocument();
+    expect(screen.getByRole("form", { name: "Cicero chat composer" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Premise \/ Spine absorption-gap\/premise\.md/i }));
+
+    expect(await screen.findByRole("complementary", { name: "Locked context" })).toBeInTheDocument();
+    expect(screen.getByText("Spine locks")).toBeInTheDocument();
+    expect(screen.getByText("Thesis sentence")).toBeInTheDocument();
   });
 
   it("shows missing Cicero inputs without crashing sparse workspaces", async () => {
     render(<App commands={commands()} />);
+    await openSampleThesis(/Absorption Gap/);
 
     fireEvent.click(screen.getByRole("button", { name: /Beats No artifact yet/i }));
 
@@ -121,6 +162,7 @@ describe("App", () => {
     render(<App commands={fakeCommands} />);
 
     const editor = (await screen.findByLabelText("Draft markdown")) as HTMLTextAreaElement;
+    await waitFor(() => expect(screen.getByText("Ready")).toBeInTheDocument());
     const important = editor.value.indexOf("This is really very important");
     editor.setSelectionRange(important, important + "This is really very important for operators.".length);
     fireEvent.select(editor, {
@@ -179,6 +221,7 @@ describe("App", () => {
     render(<App commands={fakeCommands} />);
 
     const editor = (await screen.findByLabelText("Draft markdown")) as HTMLTextAreaElement;
+    await waitFor(() => expect(screen.getByText("Ready")).toBeInTheDocument());
     const important = editor.value.indexOf("This is really very important");
     editor.setSelectionRange(important, important + "This is really very important for operators.".length);
     fireEvent.select(editor, {
@@ -280,6 +323,13 @@ function commands(overrides: Partial<ToposCommands> = {}): ToposCommands {
     clearWorkspace: vi.fn().mockResolvedValue({}),
     ...overrides
   };
+}
+
+async function openSampleThesis(name: RegExp = /Operator's Moment/) {
+  const thesisIndex = await screen.findByRole("navigation", { name: "Thesis index" });
+  await act(async () => {
+    fireEvent.click(within(thesisIndex).getByRole("button", { name }));
+  });
 }
 
 function inventoryFor(folder: string, content: string, name = "premise.md", modifiedAt?: number): WorkspaceInventory {

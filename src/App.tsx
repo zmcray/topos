@@ -3,12 +3,17 @@ import {
   Check,
   ChevronRight,
   FolderOpen,
+  Lock,
+  Mic,
   PanelLeft,
+  Plus,
   RefreshCw,
   RotateCcw,
   Save,
+  Send,
   Sparkles,
   StickyNote,
+  Unlock,
   X
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
@@ -46,11 +51,12 @@ export function App({ commands = tauriCommands }: AppProps) {
   const [appState, setAppState] = useState<AppState>({});
   const [selectedThesisId, setSelectedThesisId] = useState<string>();
   const [selectedStage, setSelectedStage] = useState<StageKey>("capture");
+  const [isRailCollapsed, setIsRailCollapsed] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<AppError>();
 
   const workspace = useMemo(() => parseWorkspaceInventory(inventory), [inventory]);
-  const selectedThesis = workspace.theses.find((thesis) => thesis.id === selectedThesisId) ?? workspace.theses[0];
+  const selectedThesis = workspace.theses.find((thesis) => thesis.id === selectedThesisId);
   const activeStage = selectedThesis?.stageArtifacts.find((artifact) => artifact.stage === selectedStage);
   const ciceroContext = selectedThesis ? buildCiceroStageContext(selectedThesis, selectedStage) : undefined;
   const draftCanvasState = selectedThesis ? buildDraftCanvasState(selectedThesis, workspace.workspacePath) : undefined;
@@ -105,14 +111,8 @@ export function App({ commands = tauriCommands }: AppProps) {
   useEffect(() => {
     if (!workspace.theses.length) {
       setSelectedThesisId(undefined);
-      return;
     }
-
-    const selectedExists = workspace.theses.some((thesis) => thesis.id === selectedThesisId);
-    if (!selectedThesisId || !selectedExists) {
-      setSelectedThesisId(workspace.theses[0].id);
-    }
-  }, [selectedThesisId, workspace.theses]);
+  }, [workspace.theses.length]);
 
   useEffect(() => {
     if (!selectedThesis) return;
@@ -139,10 +139,8 @@ export function App({ commands = tauriCommands }: AppProps) {
     try {
       const nextInventory = await commands.chooseWorkspace();
       setInventory(nextInventory);
-      const parsed = parseWorkspaceInventory(nextInventory);
-      const first = parsed.theses[0];
-      setSelectedThesisId(first?.id);
-      setSelectedStage(first?.currentStage ?? "capture");
+      setSelectedThesisId(undefined);
+      setSelectedStage("capture");
       setAppState({ workspacePath: nextInventory.workspacePath });
     } catch (caught) {
       const normalized = normalizeError(caught);
@@ -186,6 +184,12 @@ export function App({ commands = tauriCommands }: AppProps) {
     setSelectedThesisId(thesis.id);
     setSelectedStage(thesis.currentStage);
     setAppState(await commands.saveSelection(thesis.id, thesis.currentStage));
+  }
+
+  async function showHome() {
+    setSelectedThesisId(undefined);
+    setSelectedStage("capture");
+    setAppState(await commands.saveSelection(undefined, undefined));
   }
 
   async function selectStage(stage: StageKey) {
@@ -288,109 +292,124 @@ export function App({ commands = tauriCommands }: AppProps) {
   }
 
   return (
-    <main className="app-shell">
+    <main className={isRailCollapsed ? "app-shell rail-collapsed" : "app-shell"}>
       <aside className="sidebar" aria-label="Theses">
         <div className="brand-block">
-          <div>
-            <span className="eyebrow">Topos</span>
-            <h1>Thesis Portfolio</h1>
-          </div>
-          <PanelLeft aria-hidden="true" size={20} />
-        </div>
-
-        <div className="toolbar">
-          <button type="button" onClick={chooseWorkspace} title="Choose workspace folder" disabled={isLoading}>
-            <FolderOpen size={16} />
-            Workspace
-          </button>
-          <button type="button" onClick={refreshWorkspace} title="Refresh workspace scan" disabled={isLoading}>
-            <RefreshCw size={16} />
-            Refresh
-          </button>
-          <button type="button" className="icon-button" onClick={clearWorkspace} title="Return to sample workspace" disabled={isLoading}>
-            <RotateCcw size={16} />
-          </button>
-        </div>
-
-        <ScanStatus workspace={workspace} appState={appState} isLoading={isLoading} error={error} />
-
-        <nav className="thesis-list">
-          {workspace.theses.map((thesis) => (
+          {isRailCollapsed ? null : (
             <button
-              key={thesis.id}
               type="button"
-              className={thesis.id === selectedThesis?.id ? "thesis-row selected" : "thesis-row"}
-              onClick={() => void selectThesis(thesis)}
+              className="brand-home"
+              onClick={() => void showHome()}
+              aria-current={selectedThesis ? undefined : "page"}
             >
-              <span>
-                <strong>{thesis.title}</strong>
-                <small>{STAGE_LABELS[thesis.currentStage]} · {thesis.resumeContext.contextSignal}</small>
-              </span>
-              <ChevronRight size={16} />
+              <span className="eyebrow">Topos</span>
+              <h1>Thesis Portfolio</h1>
             </button>
-          ))}
-        </nav>
+          )}
+          <button
+            type="button"
+            className="rail-toggle"
+            onClick={() => setIsRailCollapsed((collapsed) => !collapsed)}
+            aria-label={isRailCollapsed ? "Expand left rail" : "Collapse left rail"}
+            title={isRailCollapsed ? "Expand left rail" : "Collapse left rail"}
+            aria-pressed={isRailCollapsed}
+          >
+            <PanelLeft aria-hidden="true" size={20} />
+          </button>
+        </div>
+
+        {isRailCollapsed ? null : (
+          <>
+            <div className="toolbar">
+              <button type="button" onClick={chooseWorkspace} title="Choose workspace folder" disabled={isLoading}>
+                <FolderOpen size={16} />
+                Workspace
+              </button>
+              <button
+                type="button"
+                className="icon-button"
+                onClick={refreshWorkspace}
+                title="Refresh workspace scan"
+                aria-label="Refresh workspace"
+                disabled={isLoading}
+              >
+                <RefreshCw size={16} />
+              </button>
+              <button type="button" className="icon-button" onClick={clearWorkspace} title="Return to sample workspace" disabled={isLoading}>
+                <RotateCcw size={16} />
+              </button>
+            </div>
+
+            <ScanStatus workspace={workspace} appState={appState} isLoading={isLoading} error={error} />
+
+            <nav className="thesis-list" aria-label="Thesis index">
+              {workspace.theses.map((thesis) => (
+                <button
+                  key={thesis.id}
+                  type="button"
+                  className={thesis.id === selectedThesis?.id ? "thesis-row selected" : "thesis-row"}
+                  onClick={() => void selectThesis(thesis)}
+                >
+                  <span>
+                    <strong>{thesis.title}</strong>
+                    <small>{STAGE_LABELS[thesis.currentStage]} · {thesis.resumeContext.contextSignal}</small>
+                  </span>
+                  <ChevronRight size={16} />
+                </button>
+              ))}
+            </nav>
+          </>
+        )}
       </aside>
 
       <section className="workspace">
-        <PortfolioBoard workspace={workspace} selectedThesisId={selectedThesis?.id} onSelect={selectThesis} />
-
         {selectedThesis ? (
-          <section className="detail-grid">
-            <div className="stage-panel">
-              <div className="section-heading">
-                <span className="eyebrow">Pipeline</span>
-                <h2>{selectedThesis.title}</h2>
-              </div>
-              <div className="stage-list">
-                {selectedThesis.stageArtifacts.map((artifact) => (
-                  <button
-                    type="button"
-                    key={artifact.stage}
-                    className={artifact.stage === selectedStage ? "stage-row selected" : "stage-row"}
-                    onClick={() => void selectStage(artifact.stage)}
-                  >
-                    <span className={artifact.exists ? "stage-dot complete" : "stage-dot"}>{artifact.exists ? <Check size={12} /> : null}</span>
-                    <span>
-                      <strong>{artifact.label}</strong>
-                      <small>{artifact.relativePath ?? "No artifact yet"}</small>
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </div>
+          <section className="selected-workspace">
+            <StagePipeline thesis={selectedThesis} selectedStage={selectedStage} onSelect={(stage) => void selectStage(stage)} />
 
-            {selectedStage === "draft" && draftCanvasState ? (
-              <DraftCanvas
-                state={draftCanvasState}
-                value={draftText}
-                selection={draftSelection}
-                note={draftNote}
-                proposal={draftProposal}
-                status={draftSaveStatus}
-                error={draftError}
-                decisionStatus={decisionStatus}
-                decisionError={decisionError}
-                voiceRulesHarness={voiceRulesHarness}
-                onChange={updateDraftText}
-                onSelectionChange={setDraftSelection}
-                onNoteChange={setDraftNote}
-                onAddNote={addDraftNote}
-                onPropose={proposeDraftEdit}
-                onAccept={acceptDraftProposal}
-                onReject={rejectDraftProposal}
-                onSave={() => void saveDraft()}
-              />
-            ) : (
-              <Reader activeStage={activeStage} selectedStage={selectedStage} />
-            )}
+            <section className={isLockingStage(selectedStage) ? "stage-workspace with-lock-ledger" : "stage-workspace"}>
+              <div className="primary-stage">
+                {selectedStage === "draft" && draftCanvasState ? (
+                  <DraftCanvas
+                    state={draftCanvasState}
+                    value={draftText}
+                    selection={draftSelection}
+                    note={draftNote}
+                    proposal={draftProposal}
+                    status={draftSaveStatus}
+                    error={draftError}
+                    decisionStatus={decisionStatus}
+                    decisionError={decisionError}
+                    voiceRulesHarness={voiceRulesHarness}
+                    onChange={updateDraftText}
+                    onSelectionChange={setDraftSelection}
+                    onNoteChange={setDraftNote}
+                    onAddNote={addDraftNote}
+                    onPropose={proposeDraftEdit}
+                    onAccept={acceptDraftProposal}
+                    onReject={rejectDraftProposal}
+                    onSave={() => void saveDraft()}
+                  />
+                ) : ciceroContext ? (
+                  <StageChatPanel activeStage={activeStage} selectedStage={selectedStage} context={ciceroContext} />
+                ) : null}
+              </div>
 
-            <div className="side-stack">
-              {ciceroContext ? <CiceroPanel context={ciceroContext} /> : null}
-              {selectedStage === "eval" ? <VoiceRulesPanel harness={voiceRulesHarness} title="Eval voice signal" /> : null}
-              <ResumePanel thesis={selectedThesis} />
-            </div>
+              <div className="side-stack">
+                {isLockingStage(selectedStage) ? (
+                  <LockLedger thesis={selectedThesis} activeStage={activeStage} selectedStage={selectedStage} />
+                ) : (
+                  <>
+                    {ciceroContext ? <CiceroPanel context={ciceroContext} /> : null}
+                    {selectedStage === "eval" ? <VoiceRulesPanel harness={voiceRulesHarness} title="Eval voice signal" /> : null}
+                    <ResumePanel thesis={selectedThesis} />
+                  </>
+                )}
+              </div>
+            </section>
           </section>
+        ) : workspace.theses.length ? (
+          <PortfolioBoard workspace={workspace} selectedThesisId={undefined} onSelect={selectThesis} />
         ) : (
           <div className="empty-state wide">No theses found in this workspace.</div>
         )}
@@ -399,26 +418,168 @@ export function App({ commands = tauriCommands }: AppProps) {
   );
 }
 
-function Reader({ activeStage, selectedStage }: { activeStage?: Thesis["stageArtifacts"][number]; selectedStage: StageKey }) {
+function StagePipeline({
+  thesis,
+  selectedStage,
+  onSelect
+}: {
+  thesis: Thesis;
+  selectedStage: StageKey;
+  onSelect(stage: StageKey): void;
+}) {
   return (
-    <article className="reader">
-      <div className="section-heading">
-        <span className="eyebrow">{activeStage?.label ?? STAGE_LABELS[selectedStage]}</span>
-        <h2>{activeStage?.title ?? "Missing artifact"}</h2>
+    <nav className="stage-pipeline" aria-label={`${thesis.title} pipeline`}>
+      <div className="pipeline-heading">
+        <span className="eyebrow">Pipeline</span>
+        <strong>{thesis.title}</strong>
       </div>
-      {activeStage?.exists ? (
-        <>
-          <div className="heading-strip">
-            {activeStage.headings.slice(0, 8).map((heading) => (
-              <span key={`${heading.line}-${heading.text}`}>{heading.text}</span>
-            ))}
+      <div className="pipeline-track">
+        {thesis.stageArtifacts.map((artifact) => (
+          <button
+            type="button"
+            key={artifact.stage}
+            className={artifact.stage === selectedStage ? "pipeline-step selected" : "pipeline-step"}
+            onClick={() => onSelect(artifact.stage)}
+            aria-current={artifact.stage === selectedStage ? "step" : undefined}
+          >
+            <StageStateIcon artifact={artifact} isActive={artifact.stage === selectedStage} />
+            <span>
+              <strong>{artifact.label}</strong>
+              <small>{artifact.relativePath ?? "No artifact yet"}</small>
+            </span>
+          </button>
+        ))}
+      </div>
+    </nav>
+  );
+}
+
+function StageStateIcon({
+  artifact,
+  isActive
+}: {
+  artifact: Thesis["stageArtifacts"][number];
+  isActive: boolean;
+}) {
+  if (artifact.exists) {
+    return (
+      <span className="stage-state locked" aria-label="Locked">
+        <Lock size={12} />
+      </span>
+    );
+  }
+
+  return <span className={isActive ? "stage-state active" : "stage-state open"} aria-label={isActive ? "Active" : "Open"} />;
+}
+
+function StageChatPanel({
+  activeStage,
+  selectedStage,
+  context
+}: {
+  activeStage?: Thesis["stageArtifacts"][number];
+  selectedStage: StageKey;
+  context: CiceroStageContext;
+}) {
+  return (
+    <article className="chat-workbench" aria-label={`${STAGE_LABELS[selectedStage]} workspace`}>
+      <section className="text-plane" aria-label="Stage text">
+        <div className="plain-kicker">
+          <span>{context.contextSignal}</span>
+          <ChevronRight aria-hidden="true" size={15} />
+        </div>
+        <div className="plain-copy">
+          <p>{context.mission}</p>
+          {context.missingInputs.length ? (
+            <div className="plain-callout">
+              <h3>Missing inputs</h3>
+              <ul>
+                {context.missingInputs.map((input) => (
+                  <li key={input.stage}>{input.action}</li>
+                ))}
+              </ul>
+            </div>
+          ) : (
+            <>
+              {context.nextMoves.map((move) => (
+                <p key={move}>{move}</p>
+              ))}
+            </>
+          )}
+        </div>
+
+        {activeStage?.exists ? (
+          <div className="artifact-plane">
+            <span className="eyebrow">{activeStage.relativePath}</span>
+            <pre>{activeStage.content}</pre>
           </div>
-          <pre>{activeStage.content}</pre>
-        </>
-      ) : (
-        <div className="empty-state">No markdown artifact matched this stage.</div>
-      )}
+        ) : (
+          <div className="empty-state">No markdown artifact matched this stage.</div>
+        )}
+      </section>
+      <ChatComposer selectedStage={selectedStage} />
     </article>
+  );
+}
+
+function ChatComposer({ selectedStage }: { selectedStage: StageKey }) {
+  return (
+    <form className="chat-composer" aria-label="Cicero chat composer" onSubmit={(event) => event.preventDefault()}>
+      <textarea aria-label="Message Cicero" placeholder={`Work the ${STAGE_LABELS[selectedStage]} stage...`} rows={3} />
+      <div className="composer-actions">
+        <button type="button" aria-label="Add context">
+          <Plus size={18} />
+        </button>
+        <span>Cicero · local context</span>
+        <button type="button" aria-label="Dictate message">
+          <Mic size={18} />
+        </button>
+        <button type="submit" className="send-button" aria-label="Send message">
+          <Send size={18} />
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function LockLedger({
+  thesis,
+  activeStage,
+  selectedStage
+}: {
+  thesis: Thesis;
+  activeStage?: Thesis["stageArtifacts"][number];
+  selectedStage: StageKey;
+}) {
+  const items = buildLockLedgerItems(thesis, activeStage, selectedStage);
+  const title = selectedStage === "premise" ? "Spine locks" : "Beat locks";
+
+  return (
+    <aside className="lock-ledger" aria-label="Locked context">
+      <div className="section-heading">
+        <span className="eyebrow">Locked context</span>
+        <h2>{title}</h2>
+      </div>
+      <p className="lock-ledger-note">
+        {selectedStage === "premise"
+          ? "Track the thesis and spine points that later stages must preserve."
+          : "Track the argument beats that drafting and proof should not drift from."}
+      </p>
+      <ul className="lock-list">
+        {items.map((item) => (
+          <li key={item.id} className={item.locked ? "locked" : "working"}>
+            <span className="lock-mark" aria-label={item.locked ? "Locked" : "Working"}>
+              {item.locked ? <Lock size={14} /> : <Unlock size={14} />}
+            </span>
+            <span>
+              <strong>{item.label}</strong>
+              <p>{item.body}</p>
+              <small>{item.locked ? "Locked" : "Needs lock"}</small>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </aside>
   );
 }
 
@@ -732,6 +893,128 @@ function ContextBlock({ title, value }: { title: string; value?: string }) {
   );
 }
 
+interface LockLedgerItem {
+  id: string;
+  label: string;
+  body: string;
+  locked: boolean;
+}
+
+function isLockingStage(stage: StageKey): boolean {
+  return stage === "premise" || stage === "beats";
+}
+
+function buildLockLedgerItems(
+  thesis: Thesis,
+  activeStage: Thesis["stageArtifacts"][number] | undefined,
+  selectedStage: StageKey
+): LockLedgerItem[] {
+  const items: LockLedgerItem[] = [];
+
+  if (selectedStage === "premise") {
+    addLockLedgerItem(items, "Thesis sentence", thesis.resumeContext.thesisSentence, true);
+    addLockLedgerItem(items, "Argument spine", thesis.resumeContext.argumentSpine, true);
+
+    for (const section of extractArtifactSections(activeStage)) {
+      addLockLedgerItem(items, section.label, section.body, Boolean(activeStage?.exists));
+    }
+
+    for (const line of extractCandidateLines(activeStage?.content)) {
+      addLockLedgerItem(items, `Spine point ${items.length + 1}`, line, Boolean(activeStage?.exists));
+    }
+
+    if (!items.length) {
+      addLockLedgerItem(items, "Thesis sentence", "No saved spine point yet. Use the chat to pressure-test this section before locking it.", false);
+    }
+  }
+
+  if (selectedStage === "beats") {
+    thesis.resumeContext.lockedBeats.forEach((beat, index) => {
+      addLockLedgerItem(items, `Beat ${index + 1}`, beat, true);
+    });
+
+    for (const line of extractCandidateLines(activeStage?.content)) {
+      addLockLedgerItem(items, `Beat ${items.length + 1}`, line, Boolean(activeStage?.exists));
+    }
+
+    if (!items.length) {
+      addLockLedgerItem(items, "Beat 1", "No beat is locked yet. Use the chat to sequence the spine into necessary beats.", false);
+    }
+  }
+
+  return items.slice(0, 5);
+}
+
+function addLockLedgerItem(items: LockLedgerItem[], label: string, value: string | undefined, locked: boolean) {
+  const body = compactLockText(value);
+  if (!body) return;
+
+  const duplicate = items.some((item) => item.label.toLowerCase() === label.toLowerCase() || item.body === body);
+  if (duplicate) return;
+
+  items.push({
+    id: `${label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${items.length}`,
+    label,
+    body,
+    locked
+  });
+}
+
+function extractArtifactSections(artifact: Thesis["stageArtifacts"][number] | undefined): Array<{ label: string; body: string }> {
+  if (!artifact?.content) return [];
+
+  const lines = artifact.content.split(/\r?\n/);
+  const sections: Array<{ label: string; body: string }> = [];
+  let currentLabel: string | undefined;
+  let currentBody: string[] = [];
+
+  function flushSection() {
+    if (!currentLabel) return;
+    const body = currentBody.map(cleanMarkdownLine).filter(Boolean).join(" ");
+    if (body) sections.push({ label: currentLabel, body });
+  }
+
+  for (const line of lines) {
+    const heading = line.match(/^#{2,3}\s+(.+)$/);
+    if (heading) {
+      flushSection();
+      currentLabel = heading[1].trim();
+      currentBody = [];
+    } else if (currentLabel) {
+      currentBody.push(line);
+    }
+  }
+
+  flushSection();
+  return sections;
+}
+
+function extractCandidateLines(content: string | undefined): string[] {
+  if (!content) return [];
+
+  return content
+    .split(/\r?\n/)
+    .map(cleanMarkdownLine)
+    .filter((line) => line.length > 32)
+    .slice(0, 8);
+}
+
+function cleanMarkdownLine(value: string): string {
+  return value
+    .replace(/^#{1,6}\s+/, "")
+    .replace(/^[-*]\s+/, "")
+    .replace(/^>\s+/, "")
+    .replace(/\*\*/g, "")
+    .replace(/`/g, "")
+    .trim();
+}
+
+function compactLockText(value: string | undefined): string | undefined {
+  const clean = value?.replace(/\s+/g, " ").trim();
+  if (!clean) return undefined;
+  return clean.length > 180 ? `${clean.slice(0, 177).trim()}...` : clean;
+}
+
 function ScanStatus({
   workspace,
   appState,
@@ -756,11 +1039,11 @@ function ScanStatus({
           <dd>{workspace.summary.filesRead}</dd>
         </div>
         <div>
-          <dt>Skipped</dt>
+          <dt>Skip</dt>
           <dd>{workspace.summary.skippedFiles}</dd>
         </div>
         <div>
-          <dt>Warnings</dt>
+          <dt>Warn</dt>
           <dd>{warnings.length}</dd>
         </div>
       </dl>
