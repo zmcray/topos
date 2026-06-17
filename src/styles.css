@@ -489,6 +489,16 @@ button {
   background: rgba(117, 170, 140, 0.12);
 }
 
+.decision-status {
+  padding: 8px 10px;
+  border: 1px solid #7f9287;
+  border-radius: 6px;
+  color: #b8d3c3;
+  background: rgba(117, 170, 140, 0.1);
+  font-size: 0.82rem;
+  font-weight: 800;
+}
+
 .proposal-strip strong {
   color: #efeee8;
   font-size: 0.85rem;

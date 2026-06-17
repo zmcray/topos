@@ -104,13 +104,18 @@ describe("App", () => {
 
   it("inserts inline notes and accepts or rejects local draft proposals", async () => {
     const draft = "# Draft\n\nThis is really very important for operators.";
+    const captured = inventoryWithFiles([
+      file("workspace-thesis/draft.md", draft, 42),
+      file("workspace-thesis/DECISIONS.md", "# Decisions\n\n- Decision: Accepted draft edit.")
+    ]);
     const fakeCommands = commands({
       loadAppState: vi.fn().mockResolvedValue({
         workspacePath: "/tmp/topos",
         lastThesisId: "workspace-thesis",
         lastStage: "draft"
       }),
-      scanWorkspace: vi.fn().mockResolvedValue(inventoryFor("workspace-thesis", draft, "draft.md", 42))
+      scanWorkspace: vi.fn().mockResolvedValue(inventoryFor("workspace-thesis", draft, "draft.md", 42)),
+      appendDecision: vi.fn().mockResolvedValue(captured)
     });
 
     render(<App commands={fakeCommands} />);
@@ -131,6 +136,17 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Accept" }));
 
     await waitFor(() => expect(editor.value).toContain("This is important for operators."));
+    await waitFor(() =>
+      expect(fakeCommands.appendDecision).toHaveBeenCalledWith(
+        "workspace-thesis",
+        "draft",
+        "Accepted draft edit.",
+        "Local draft proposal accepted in Topos.",
+        "This is really very important for operators.",
+        "This is important for operators."
+      )
+    );
+    expect(await screen.findByText("Decision captured")).toBeInTheDocument();
 
     editor.setSelectionRange(editor.value.length, editor.value.length);
     fireEvent.select(editor, {
@@ -143,6 +159,40 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add note" }));
 
     await waitFor(() => expect(editor.value).toContain("<!-- note: tighten this -->"));
+  });
+
+  it("keeps accepted edits visible when decision capture fails", async () => {
+    const draft = "# Draft\n\nThis is really very important for operators.";
+    const fakeCommands = commands({
+      loadAppState: vi.fn().mockResolvedValue({
+        workspacePath: "/tmp/topos",
+        lastThesisId: "workspace-thesis",
+        lastStage: "draft"
+      }),
+      scanWorkspace: vi.fn().mockResolvedValue(inventoryFor("workspace-thesis", draft, "draft.md", 42)),
+      appendDecision: vi.fn().mockRejectedValue({
+        code: "DecisionAppendFailed",
+        message: "Could not append decision."
+      })
+    });
+
+    render(<App commands={fakeCommands} />);
+
+    const editor = (await screen.findByLabelText("Draft markdown")) as HTMLTextAreaElement;
+    const important = editor.value.indexOf("This is really very important");
+    editor.setSelectionRange(important, important + "This is really very important for operators.".length);
+    fireEvent.select(editor, {
+      target: {
+        selectionStart: important,
+        selectionEnd: important + "This is really very important for operators.".length
+      }
+    });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Propose edit" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "Propose edit" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Accept" }));
+
+    await waitFor(() => expect(editor.value).toContain("This is important for operators."));
+    expect(await screen.findByText("DecisionAppendFailed")).toBeInTheDocument();
   });
 
   it("keeps dirty draft text visible when save reports a conflict", async () => {
@@ -190,7 +240,7 @@ describe("App", () => {
     render(<App commands={fakeCommands} />);
 
     const panel = await screen.findByRole("region", { name: "Voice & rules" });
-    expect(within(panel).getByText("2 violations")).toBeInTheDocument();
+    await waitFor(() => expect(within(panel).getByText("2 violations")).toBeInTheDocument());
     expect(within(panel).getByText("unlock value")).toBeInTheDocument();
     expect(within(panel).getAllByText(/00_Context\/ai-tells\.md/).length).toBeGreaterThan(0);
   });
@@ -224,6 +274,7 @@ function commands(overrides: Partial<ToposCommands> = {}): ToposCommands {
     chooseWorkspace: vi.fn().mockRejectedValue(new Error("not configured")),
     scanWorkspace: vi.fn().mockRejectedValue(new Error("not configured")),
     saveDraft: vi.fn().mockRejectedValue(new Error("not configured")),
+    appendDecision: vi.fn().mockRejectedValue(new Error("not configured")),
     loadAppState: vi.fn().mockResolvedValue({}),
     saveSelection: vi.fn().mockResolvedValue({}),
     clearWorkspace: vi.fn().mockResolvedValue({}),

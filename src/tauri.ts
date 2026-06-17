@@ -11,6 +11,14 @@ export interface ToposCommands {
     expectedModifiedAt: number | undefined,
     content: string
   ): Promise<WorkspaceInventory>;
+  appendDecision(
+    thesisFolder: string,
+    stage: string,
+    decision: string,
+    why: string,
+    original?: string,
+    replacement?: string
+  ): Promise<WorkspaceInventory>;
   loadAppState(): Promise<AppState>;
   saveSelection(thesisId?: string, stage?: string): Promise<AppState>;
   clearWorkspace(): Promise<AppState>;
@@ -36,6 +44,15 @@ export const tauriCommands: ToposCommands = {
       relativePath,
       expectedModifiedAt,
       content
+    }),
+  appendDecision: (thesisFolder, stage, decision, why, original, replacement) =>
+    invokeOrThrow<WorkspaceInventory>("append_decision", {
+      thesisFolder,
+      stage,
+      decision,
+      why,
+      original,
+      replacement
     }),
   loadAppState: async () => {
     if (!isTauriRuntime()) return {};

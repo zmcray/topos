@@ -4,6 +4,7 @@ use tauri::State;
 use tauri_plugin_dialog::DialogExt;
 
 use crate::{
+    decision_log::append_decision_to_workspace,
     draft_writer::save_draft_to_workspace,
     scanner::{canonical_workspace_root, scan_workspace_root},
     settings::save_settings,
@@ -96,6 +97,41 @@ pub async fn save_draft(
         relative_path.as_deref(),
         expected_modified_at,
         &content,
+    )
+}
+
+#[tauri::command]
+pub async fn append_decision(
+    thesis_folder: String,
+    stage: String,
+    decision: String,
+    why: String,
+    original: Option<String>,
+    replacement: Option<String>,
+    state: State<'_, Mutex<AppSettings>>,
+) -> Result<WorkspaceInventory, CommandError> {
+    let workspace = {
+        let settings = state.lock().map_err(|_| {
+            CommandError::new("WorkspaceAccessDenied", "Could not lock app settings.")
+        })?;
+        settings.workspace_path.clone()
+    };
+
+    let Some(workspace) = workspace else {
+        return Err(CommandError::new(
+            "WorkspaceAccessDenied",
+            "No workspace has been selected.",
+        ));
+    };
+
+    append_decision_to_workspace(
+        &PathBuf::from(workspace),
+        &thesis_folder,
+        &stage,
+        &decision,
+        &why,
+        original.as_deref(),
+        replacement.as_deref(),
     )
 }
 

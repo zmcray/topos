@@ -16,6 +16,7 @@ import { useEffect, useMemo, useState } from "react";
 import { MarkdownEditor } from "./components/MarkdownEditor";
 import { sampleInventory } from "./sample-data";
 import { buildCiceroStageContext, type CiceroStageContext } from "./domain/cicero";
+import { buildAcceptedEditDecision, type AcceptedEditDecision } from "./domain/decisions";
 import {
   applyDraftProposal,
   buildDraftCanvasState,
@@ -60,6 +61,8 @@ export function App({ commands = tauriCommands }: AppProps) {
   const [draftProposal, setDraftProposal] = useState<DraftProposal>();
   const [draftSaveStatus, setDraftSaveStatus] = useState<"idle" | "dirty" | "saving" | "saved">("idle");
   const [draftError, setDraftError] = useState<AppError>();
+  const [decisionStatus, setDecisionStatus] = useState<"idle" | "capturing" | "captured" | "error">("idle");
+  const [decisionError, setDecisionError] = useState<AppError>();
   const draftLoadKey = `${selectedThesis?.id ?? "none"}:${selectedStage}:${draftCanvasState?.relativePath ?? "new"}`;
   const voiceRulesHarness = useMemo(
     () => buildVoiceRulesHarness(inventory, selectedStage === "draft" ? draftText : persistedDraftText),
@@ -126,6 +129,8 @@ export function App({ commands = tauriCommands }: AppProps) {
     setDraftProposal(undefined);
     setDraftSaveStatus("idle");
     setDraftError(undefined);
+    setDecisionStatus("idle");
+    setDecisionError(undefined);
   }, [draftLoadKey, selectedStage]);
 
   async function chooseWorkspace() {
@@ -194,6 +199,8 @@ export function App({ commands = tauriCommands }: AppProps) {
     setDraftText(value);
     setDraftSaveStatus("dirty");
     setDraftError(undefined);
+    setDecisionStatus("idle");
+    setDecisionError(undefined);
   }
 
   function addDraftNote() {
@@ -207,6 +214,8 @@ export function App({ commands = tauriCommands }: AppProps) {
     try {
       setDraftProposal(createTighteningProposal(draftText, draftSelection));
       setDraftError(undefined);
+      setDecisionStatus("idle");
+      setDecisionError(undefined);
     } catch (caught) {
       setDraftError(normalizeError(caught));
     }
@@ -215,8 +224,16 @@ export function App({ commands = tauriCommands }: AppProps) {
   function acceptDraftProposal() {
     if (!draftProposal) return;
     try {
-      updateDraftText(applyDraftProposal(draftText, draftProposal, "accept"));
+      const nextText = applyDraftProposal(draftText, draftProposal, "accept");
+      const decision = buildAcceptedEditDecision("draft", {
+        original: draftProposal.original,
+        replacement: draftProposal.replacement
+      });
+      updateDraftText(nextText);
       setDraftProposal(undefined);
+      if (decision && selectedThesis && draftCanvasState?.writable) {
+        void captureDecision(selectedThesis.folder, decision);
+      }
     } catch (caught) {
       setDraftError(normalizeError(caught));
     }
@@ -226,6 +243,28 @@ export function App({ commands = tauriCommands }: AppProps) {
     if (!draftProposal) return;
     setDraftText(applyDraftProposal(draftText, draftProposal, "reject"));
     setDraftProposal(undefined);
+    setDecisionStatus("idle");
+    setDecisionError(undefined);
+  }
+
+  async function captureDecision(thesisFolder: string, decision: AcceptedEditDecision) {
+    setDecisionStatus("capturing");
+    setDecisionError(undefined);
+    try {
+      const nextInventory = await commands.appendDecision(
+        thesisFolder,
+        decision.stage,
+        decision.decision,
+        decision.why,
+        decision.original,
+        decision.replacement
+      );
+      setInventory(nextInventory);
+      setDecisionStatus("captured");
+    } catch (caught) {
+      setDecisionError(normalizeError(caught));
+      setDecisionStatus("error");
+    }
   }
 
   async function saveDraft() {
@@ -330,6 +369,8 @@ export function App({ commands = tauriCommands }: AppProps) {
                 proposal={draftProposal}
                 status={draftSaveStatus}
                 error={draftError}
+                decisionStatus={decisionStatus}
+                decisionError={decisionError}
                 voiceRulesHarness={voiceRulesHarness}
                 onChange={updateDraftText}
                 onSelectionChange={setDraftSelection}
@@ -389,6 +430,8 @@ function DraftCanvas({
   proposal,
   status,
   error,
+  decisionStatus,
+  decisionError,
   voiceRulesHarness,
   onChange,
   onSelectionChange,
@@ -406,6 +449,8 @@ function DraftCanvas({
   proposal?: DraftProposal;
   status: "idle" | "dirty" | "saving" | "saved";
   error?: AppError;
+  decisionStatus: "idle" | "capturing" | "captured" | "error";
+  decisionError?: AppError;
   voiceRulesHarness: VoiceRulesHarness;
   onChange(value: string): void;
   onSelectionChange(selection: DraftSelection): void;
@@ -419,6 +464,8 @@ function DraftCanvas({
   const wordCount = draftWordCount(value);
   const statusLabel = status === "dirty" ? "Unsaved" : status === "saving" ? "Saving" : status === "saved" ? "Saved" : "Ready";
   const canSave = state.writable && status === "dirty";
+  const decisionLabel =
+    decisionStatus === "capturing" ? "Decision pending" : decisionStatus === "captured" ? "Decision captured" : undefined;
 
   return (
     <article className="reader draft-canvas">
@@ -477,11 +524,22 @@ function DraftCanvas({
         </div>
       ) : null}
 
+      {decisionLabel ? <div className="decision-status">{decisionLabel}</div> : null}
+
       {error ? (
         <div className="inline-error">
           <AlertTriangle size={16} />
           <span>
             <strong>{error.code}</strong> {error.message}
+          </span>
+        </div>
+      ) : null}
+
+      {decisionError ? (
+        <div className="inline-error">
+          <AlertTriangle size={16} />
+          <span>
+            <strong>{decisionError.code}</strong> {decisionError.message}
           </span>
         </div>
       ) : null}
