@@ -26,6 +26,7 @@ import {
   type DraftProposal,
   type DraftSelection
 } from "./domain/draft";
+import { buildVoiceRulesHarness, type VoiceRulesHarness } from "./domain/rules";
 import { STAGE_LABELS, STAGES, type ParsedWorkspace, type StageKey, type Thesis, parseWorkspaceInventory } from "./domain/topos";
 import type { AppState, ScanDiagnostic, WorkspaceInventory } from "./domain/scan";
 import { type ToposCommands, tauriCommands } from "./tauri";
@@ -52,6 +53,7 @@ export function App({ commands = tauriCommands }: AppProps) {
   const activeStage = selectedThesis?.stageArtifacts.find((artifact) => artifact.stage === selectedStage);
   const ciceroContext = selectedThesis ? buildCiceroStageContext(selectedThesis, selectedStage) : undefined;
   const draftCanvasState = selectedThesis ? buildDraftCanvasState(selectedThesis, workspace.workspacePath) : undefined;
+  const persistedDraftText = selectedThesis?.stageArtifacts.find((artifact) => artifact.stage === "draft")?.content ?? "";
   const [draftText, setDraftText] = useState("");
   const [draftSelection, setDraftSelection] = useState<DraftSelection>({ from: 0, to: 0, text: "" });
   const [draftNote, setDraftNote] = useState("tighten this");
@@ -59,6 +61,10 @@ export function App({ commands = tauriCommands }: AppProps) {
   const [draftSaveStatus, setDraftSaveStatus] = useState<"idle" | "dirty" | "saving" | "saved">("idle");
   const [draftError, setDraftError] = useState<AppError>();
   const draftLoadKey = `${selectedThesis?.id ?? "none"}:${selectedStage}:${draftCanvasState?.relativePath ?? "new"}`;
+  const voiceRulesHarness = useMemo(
+    () => buildVoiceRulesHarness(inventory, selectedStage === "draft" ? draftText : persistedDraftText),
+    [draftText, inventory, persistedDraftText, selectedStage]
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -324,6 +330,7 @@ export function App({ commands = tauriCommands }: AppProps) {
                 proposal={draftProposal}
                 status={draftSaveStatus}
                 error={draftError}
+                voiceRulesHarness={voiceRulesHarness}
                 onChange={updateDraftText}
                 onSelectionChange={setDraftSelection}
                 onNoteChange={setDraftNote}
@@ -339,6 +346,7 @@ export function App({ commands = tauriCommands }: AppProps) {
 
             <div className="side-stack">
               {ciceroContext ? <CiceroPanel context={ciceroContext} /> : null}
+              {selectedStage === "eval" ? <VoiceRulesPanel harness={voiceRulesHarness} title="Eval voice signal" /> : null}
               <ResumePanel thesis={selectedThesis} />
             </div>
           </section>
@@ -381,6 +389,7 @@ function DraftCanvas({
   proposal,
   status,
   error,
+  voiceRulesHarness,
   onChange,
   onSelectionChange,
   onNoteChange,
@@ -397,6 +406,7 @@ function DraftCanvas({
   proposal?: DraftProposal;
   status: "idle" | "dirty" | "saving" | "saved";
   error?: AppError;
+  voiceRulesHarness: VoiceRulesHarness;
   onChange(value: string): void;
   onSelectionChange(selection: DraftSelection): void;
   onNoteChange(value: string): void;
@@ -476,6 +486,8 @@ function DraftCanvas({
         </div>
       ) : null}
 
+      <VoiceRulesPanel harness={voiceRulesHarness} title="Voice & rules" />
+
       <MarkdownEditor
         ariaLabel="Draft markdown"
         value={value}
@@ -484,6 +496,41 @@ function DraftCanvas({
         onSelectionChange={onSelectionChange}
       />
     </article>
+  );
+}
+
+function VoiceRulesPanel({ harness, title }: { harness: VoiceRulesHarness; title: string }) {
+  const visibleViolations = harness.violations.slice(0, 5);
+
+  return (
+    <section className="voice-rules-panel" aria-label={title}>
+      <div className="section-heading">
+        <span className="eyebrow">Voice & rules</span>
+        <h2>{title}</h2>
+      </div>
+
+      <div className="rule-summary">
+        <strong>{formatCount(harness.summary.violationCount, "violation")}</strong>
+        <span>{formatCount(harness.summary.ruleCount, "rule")}</span>
+        <span>{formatCount(harness.summary.sourceCount, "source")}</span>
+      </div>
+
+      {harness.summary.status === "no-rules" ? (
+        <p className="rule-empty">No voice rule files found.</p>
+      ) : visibleViolations.length ? (
+        <ul className="rule-violations">
+          {visibleViolations.map((violation) => (
+            <li key={violation.id}>
+              <strong>{violation.match}</strong>
+              <small>{violation.sourcePath} · line {violation.line}</small>
+              <p>{violation.excerpt}</p>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="rule-empty">No rule violations in this draft.</p>
+      )}
+    </section>
   );
 }
 
@@ -709,4 +756,8 @@ function formatTime(value: string): string {
     month: "short",
     day: "numeric"
   }).format(date);
+}
+
+function formatCount(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? "" : "s"}`;
 }

@@ -5,13 +5,31 @@ export const sampleInventory: WorkspaceInventory = {
   summary: {
     workspaceName: "Sample Thesis Factory",
     workspacePath: "sample://topos",
-    filesRead: 6,
+    filesRead: 8,
     skippedFiles: 0,
-    totalBytes: 8420,
+    totalBytes: 8970,
     scannedAt: new Date("2026-06-17T12:00:00-04:00").toISOString()
   },
   diagnostics: [],
   files: [
+    {
+      id: "context-ai-tells",
+      relativePath: "00_Context/ai-tells.md",
+      name: "ai-tells.md",
+      directory: "00_Context",
+      sizeBytes: 260,
+      content:
+        "# AI Tells\n\n- Avoid \"seamless\" unless the mechanism is named.\n- Avoid \"unlock value\" without evidence.\n- Never use `as an AI`."
+    },
+    {
+      id: "context-voice-style",
+      relativePath: "00_Context/voice-and-style.md",
+      name: "voice-and-style.md",
+      directory: "00_Context",
+      sizeBytes: 290,
+      content:
+        "# Voice and Style\n\n- Watch for \"operating system of the company\" unless it is made concrete.\n- Ban \"game changer\"."
+    },
     {
       id: "operator-capture",
       relativePath: "operator-moment/capture.md",
