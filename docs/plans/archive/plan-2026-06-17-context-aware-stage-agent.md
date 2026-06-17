@@ -409,15 +409,15 @@ Sequential implementation, no parallelization opportunity. The domain module, UI
 
 ### Eng Implementation Tasks
 
-- [ ] **E1 (P1, human: ~1h / CC: ~15min)** — Domain — Implement `src/domain/cicero.ts` with stage definitions, context inputs, missing input handling, excerpt clamping, next moves, prompt bullets, and wrapper hooks.
+- [x] **E1 (P1, human: ~1h / CC: ~15min)** — Domain — Implement `src/domain/cicero.ts` with stage definitions, context inputs, missing input handling, excerpt clamping, next moves, prompt bullets, and wrapper hooks.
   - Surfaced by: Architecture and Test Review.
   - Files: `src/domain/cicero.ts`, `tests/cicero.test.ts`
   - Verify: `npm test`
-- [ ] **E2 (P1, human: ~45min / CC: ~15min)** — UI — Render a Cicero panel that responds to selected thesis/stage and follows `DESIGN.md`.
+- [x] **E2 (P1, human: ~45min / CC: ~15min)** — UI — Render a Cicero panel that responds to selected thesis/stage and follows `DESIGN.md`.
   - Surfaced by: Architecture and Design alignment.
   - Files: `src/App.tsx`, `src/styles.css`, `tests/app.test.tsx`
   - Verify: `npm test`, `npm run build`, visual smoke.
-- [ ] **E3 (P2, human: ~30min / CC: ~10min)** — UI Tests — Cover missing upstream artifacts and stage-switch behavior.
+- [x] **E3 (P2, human: ~30min / CC: ~10min)** — UI Tests — Cover missing upstream artifacts and stage-switch behavior.
   - Surfaced by: Test Review coverage diagram.
   - Files: `tests/app.test.tsx`
   - Verify: `npm test`
@@ -435,6 +435,34 @@ Sequential implementation, no parallelization opportunity. The domain module, UI
 - Failure modes: 0 critical gaps.
 - Outside voice: skipped.
 - Parallelization: sequential implementation.
+
+## Outcome
+
+MCR-268 shipped on `zack/mcr-268-context-aware-stage-agent`.
+
+PR: https://github.com/zmcray/topos/pull/2
+GitHub checks: none configured/reported.
+
+Implemented:
+
+- Typed Cicero stage context composer for every Topos stage.
+- Selected-stage Cicero UI with stage counsel, context inputs, missing inputs, next moves, and future wrapper signal.
+- Stage-aware missing-input handling and compact context excerpts before content reaches the UI or future model payload.
+- Focused domain and UI tests covering every stage, missing upstream artifacts, excerpt compaction, and stage switching.
+- Dark scholarly command-surface styling aligned to `DESIGN.md`.
+
+Verification:
+
+- `npm test` — 15 passed.
+- `npm run typecheck` — passed.
+- `npm run build` — passed.
+- `cargo test --manifest-path src-tauri/Cargo.toml` — 6 passed.
+- `git diff --check` — passed.
+- Local Vite smoke: `http://127.0.0.1:1420/` returned HTTP 200 and served the app shell.
+
+Residuals:
+
+- None filed. Live LLM/API calls, new Tauri commands, and markdown writes remain outside MCR-268 scope.
 
 ## GSTACK REVIEW REPORT
 
