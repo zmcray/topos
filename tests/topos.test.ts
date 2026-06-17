@@ -1,0 +1,107 @@
+import { describe, expect, it } from "vitest";
+
+import type { WorkspaceInventory } from "../src/domain/scan";
+import { parseWorkspaceInventory } from "../src/domain/topos";
+
+const baseInventory = (files: WorkspaceInventory["files"]): WorkspaceInventory => ({
+  workspacePath: "/tmp/topos",
+  diagnostics: [],
+  files,
+  summary: {
+    workspaceName: "Topos Test",
+    workspacePath: "/tmp/topos",
+    filesRead: files.length,
+    skippedFiles: 0,
+    totalBytes: files.reduce((sum, file) => sum + file.sizeBytes, 0),
+    scannedAt: "2026-06-17T12:00:00.000Z"
+  }
+});
+
+describe("parseWorkspaceInventory", () => {
+  it("groups markdown files into thesis records and matches canonical stages", () => {
+    const parsed = parseWorkspaceInventory(
+      baseInventory([
+        file("alpha/capture.md", "# Alpha\n\nRaw notes."),
+        file("alpha/spine.md", "# Alpha\n\n## Thesis Sentence\n\nAlpha wins because the operating system is better."),
+        file("alpha/beat-lock.md", "# Beats\n\n- First beat\n- Second beat"),
+        file("beta/proof-dossier.md", "# Proof\n\n## Evidence\n\nBeta has receipts.")
+      ])
+    );
+
+    expect(parsed.theses).toHaveLength(2);
+    const alpha = parsed.theses.find((thesis) => thesis.id === "alpha");
+    expect(alpha?.title).toBe("Alpha");
+    expect(alpha?.completedStages).toEqual(["capture", "premise", "beats"]);
+    expect(alpha?.currentStage).toBe("proof");
+    expect(alpha?.resumeContext.thesisSentence).toContain("Alpha wins");
+    expect(alpha?.resumeContext.lockedBeats).toEqual(["First beat", "Second beat"]);
+  });
+
+  it("derives signed-off when every stage has an artifact", () => {
+    const parsed = parseWorkspaceInventory(
+      baseInventory([
+        file("done/capture.md", "# Done"),
+        file("done/premise.md", "# Done"),
+        file("done/beats.md", "# Done"),
+        file("done/proof.md", "# Done"),
+        file("done/draft.md", "# Done"),
+        file("done/eval.md", "# Done"),
+        file("done/final.md", "# Done")
+      ])
+    );
+
+    expect(parsed.theses[0].currentStage).toBe("signed-off");
+    expect(parsed.theses[0].completedStages).toHaveLength(7);
+  });
+
+  it("handles empty workspaces without crashing", () => {
+    const parsed = parseWorkspaceInventory(baseInventory([]));
+
+    expect(parsed.theses).toEqual([]);
+    expect(parsed.workspaceName).toBe("Topos Test");
+  });
+
+  it("extracts recent decisions from decision sections and inline decision lines", () => {
+    const parsed = parseWorkspaceInventory(
+      baseInventory([
+        file(
+          "choice/draft.md",
+          "# Choice\n\n## Decisions\n\n- Chose the operator audience.\n- Locked the proof order.\n\nA later decision: cut the generic AI framing."
+        )
+      ])
+    );
+
+    expect(parsed.theses[0].resumeContext.recentDecisions).toEqual([
+      "Chose the operator audience.",
+      "Locked the proof order.",
+      "A later decision: cut the generic AI framing."
+    ]);
+  });
+
+  it("passes scan diagnostics through to the parsed workspace", () => {
+    const inventory = baseInventory([]);
+    inventory.diagnostics = [
+      {
+        code: "ScanBudgetExceeded",
+        severity: "warning",
+        message: "Stopped at scan budget.",
+        path: "big-folder"
+      }
+    ];
+
+    expect(parseWorkspaceInventory(inventory).diagnostics[0].code).toBe("ScanBudgetExceeded");
+  });
+});
+
+function file(relativePath: string, content: string): WorkspaceInventory["files"][number] {
+  const parts = relativePath.split("/");
+  const name = parts.at(-1) ?? relativePath;
+  return {
+    id: relativePath,
+    relativePath,
+    name,
+    directory: parts.slice(0, -1).join("/"),
+    sizeBytes: content.length,
+    content
+  };
+}

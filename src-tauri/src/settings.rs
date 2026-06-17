@@ -1,0 +1,85 @@
+use std::{
+    env,
+    fs,
+    io,
+    path::{Path, PathBuf},
+};
+
+use crate::types::AppSettings;
+
+pub fn load_settings() -> io::Result<AppSettings> {
+    let path = settings_path();
+    if !path.exists() {
+        return Ok(AppSettings::default());
+    }
+
+    let raw = fs::read_to_string(path)?;
+    Ok(serde_json::from_str(&raw).unwrap_or_default())
+}
+
+pub fn save_settings(settings: &AppSettings) -> io::Result<()> {
+    let path = settings_path();
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+
+    let raw = serde_json::to_string_pretty(settings)?;
+    fs::write(path, raw)
+}
+
+pub fn settings_path() -> PathBuf {
+    if let Ok(path) = env::var("TOPOS_SETTINGS_PATH") {
+        return PathBuf::from(path);
+    }
+
+    app_config_dir().join("settings.json")
+}
+
+fn app_config_dir() -> PathBuf {
+    if cfg!(target_os = "windows") {
+        env::var_os("APPDATA")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home_dir().join("AppData").join("Roaming"))
+            .join("Topos")
+    } else if cfg!(target_os = "macos") {
+        home_dir()
+            .join("Library")
+            .join("Application Support")
+            .join("Topos")
+    } else {
+        env::var_os("XDG_CONFIG_HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home_dir().join(".config"))
+            .join("topos")
+    }
+}
+
+fn home_dir() -> PathBuf {
+    env::var_os("HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| Path::new(".").to_path_buf())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn round_trips_settings_to_app_local_json() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let settings_file = temp.path().join("settings.json");
+        env::set_var("TOPOS_SETTINGS_PATH", &settings_file);
+
+        let settings = AppSettings {
+            workspace_path: Some("/tmp/workspace".to_string()),
+            last_thesis_id: Some("thesis".to_string()),
+            last_stage: Some("proof".to_string()),
+        };
+
+        save_settings(&settings).expect("save settings");
+        let loaded = load_settings().expect("load settings");
+
+        assert_eq!(loaded, settings);
+        env::remove_var("TOPOS_SETTINGS_PATH");
+    }
+}
