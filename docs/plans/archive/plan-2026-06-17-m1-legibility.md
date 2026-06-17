@@ -398,6 +398,9 @@ Mode: Full Review.
 
 M1 Legibility shipped on `feat/m1-legibility`.
 
+PR: https://github.com/zmcray/topos/pull/1
+GitHub checks: none configured.
+
 Implemented:
 
 - React + Vite + Tauri desktop shell with local dev/build scripts.
