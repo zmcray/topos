@@ -61,4 +61,4 @@ M3 Rigor started with MCR-272 Eval runner: deterministic local ship gate, 100-po
 | 2026-06-17 | MCR-270 Voice & rules harness implemented and verified; PR #4 opened against MCR-269; plan archived at `docs/plans/archive/plan-2026-06-17-voice-rules-harness.md`. |
 | 2026-06-17 | MCR-271 Auto-captured decision log implemented and verified; PR #5 opened against MCR-270; plan archived at `docs/plans/archive/plan-2026-06-17-auto-captured-decision-log.md`. |
 | 2026-06-17 | M2 wrap complete: Linear MCR-268 through MCR-271 moved to In Review; tests passed (`npm test`, `npm run typecheck`, `npm run build`, `cargo test --manifest-path src-tauri/Cargo.toml`); GitHub checks: none reported. |
-| 2026-06-18 | MCR-272 Eval runner implemented and verified on `zack/mcr-272-eval-runner`; includes deterministic ship gate, depth lens, rubric-source detection, repair list, and parser guard for root/factory rubric files. |
+| 2026-06-18 | MCR-272 Eval runner implemented and verified on `zack/mcr-272-eval-runner`; PR #6 opened against MCR-271; plan archived at `docs/plans/archive/plan-2026-06-18-eval-runner.md`. |

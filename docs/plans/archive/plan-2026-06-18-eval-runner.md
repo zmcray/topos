@@ -223,6 +223,33 @@ After CEO and engineering plan review gates clear:
 
 After MCR-272 lands locally and the PR is open, continue M3 with `MCR-273 Dirty-flag propagation` on top of the eval-runner branch. MCR-273 should use eval output as a downstream stage that becomes stale when premise, beats, proof, or draft changes.
 
+## Outcome
+
+Shipped in PR #6: https://github.com/zmcray/topos/pull/6
+
+Implementation commit: `546a659 feat: add eval runner [MCR-272]`
+
+Implemented:
+
+- Deterministic local Eval runner for the Eval stage.
+- Binary ship-gate assertions with concrete evidence and repairs.
+- 100-point depth lens categories.
+- Rubric-source detection for `RUBRIC.md` and `RUBRIC-ARGUMENT.md`.
+- Parser guard so root/factory rubric files remain available to eval but do not become thesis cards.
+- Project log, learnings, domain tests, parser regression, and app coverage.
+
+Verification:
+
+- `npm test`
+- `npm run typecheck`
+- `npm run build`
+- `cargo test --manifest-path src-tauri/Cargo.toml`
+- Local dev smoke: `http://127.0.0.1:1420/` returned `HTTP/1.1 200 OK`.
+
+GitHub checks: none reported on the branch.
+
+Residuals filed: none.
+
 ## GSTACK REVIEW REPORT
 
 | Review | Trigger | Why | Runs | Status | Findings |
