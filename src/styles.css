@@ -958,6 +958,202 @@ button {
   color: #918d83;
 }
 
+.eval-runner {
+  grid-template-rows: auto auto auto auto auto;
+  align-content: start;
+}
+
+.eval-hero,
+.eval-status-row,
+.eval-grid,
+.eval-categories li,
+.eval-assertions li {
+  min-width: 0;
+}
+
+.eval-hero {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.eval-score {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 0 12px;
+  border: 1px solid #d87948;
+  border-radius: 7px;
+  color: #efeee8;
+  background: rgba(216, 121, 72, 0.13);
+}
+
+.eval-score span {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+
+.eval-score strong {
+  font-family: "IBM Plex Mono", "SFMono-Regular", Consolas, monospace;
+  font-size: 1.45rem;
+}
+
+.eval-score small,
+.eval-status-row span,
+.eval-rubrics li,
+.eval-categories small,
+.eval-assertions small {
+  color: #918d83;
+  font-size: 0.78rem;
+}
+
+.eval-status-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.eval-status-pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 27px;
+  padding: 0 9px;
+  border: 1px solid #373733;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+
+.eval-status-pill.blocked,
+.eval-status-pill.needs-repair {
+  color: #f0d7a4;
+  border-color: #7f6326;
+  background: rgba(208, 160, 54, 0.14);
+}
+
+.eval-status-pill.ready {
+  color: #b8d3c3;
+  border-color: #5d8069;
+  background: rgba(117, 170, 140, 0.13);
+}
+
+.eval-rubrics,
+.eval-section {
+  display: grid;
+  gap: 10px;
+}
+
+.eval-rubrics {
+  padding: 11px;
+  border: 1px solid #373733;
+  border-radius: 7px;
+  background: #1c1c1a;
+}
+
+.eval-rubrics h3,
+.eval-section h3 {
+  margin: 0;
+  color: #c9c5ba;
+  font-size: 0.78rem;
+  letter-spacing: 0;
+  text-transform: uppercase;
+}
+
+.eval-rubrics ul,
+.eval-assertions,
+.eval-categories,
+.repair-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+
+.eval-rubrics ul {
+  padding-left: 18px;
+}
+
+.eval-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.12fr) minmax(240px, 0.88fr);
+  gap: 12px;
+}
+
+.eval-assertions,
+.eval-categories {
+  padding: 0;
+  list-style: none;
+}
+
+.eval-assertions li,
+.eval-categories li {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid #373733;
+  border-radius: 7px;
+  background: #1c1c1a;
+}
+
+.eval-assertions li {
+  grid-template-columns: 22px minmax(0, 1fr);
+}
+
+.eval-assertions li.fail {
+  border-left: 3px solid #d0a036;
+}
+
+.eval-assertions li.pass {
+  border-left: 3px solid #75aa8c;
+}
+
+.assertion-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  color: #efeee8;
+  background: #2a2a28;
+}
+
+.eval-assertions strong,
+.eval-categories strong {
+  display: block;
+  margin-bottom: 3px;
+  color: #efeee8;
+  font-size: 0.88rem;
+}
+
+.eval-assertions p {
+  margin: 6px 0 0;
+  color: #d0a036;
+  font-size: 0.84rem;
+  line-height: 1.4;
+}
+
+.eval-categories li {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+}
+
+.eval-categories b {
+  color: #efeee8;
+  font-family: "IBM Plex Mono", "SFMono-Regular", Consolas, monospace;
+  font-size: 0.82rem;
+}
+
+.repair-list {
+  padding-left: 20px;
+  color: #c9c5ba;
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
 .voice-rules-panel {
   display: grid;
   gap: 12px;
@@ -1186,6 +1382,19 @@ button {
 
   .plain-copy p {
     font-size: 1.28rem;
+  }
+
+  .eval-hero {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .eval-score {
+    justify-content: space-between;
+  }
+
+  .eval-grid {
+    grid-template-columns: 1fr;
   }
 
   .composer-actions {

@@ -310,6 +310,34 @@ describe("App", () => {
     expect(within(panel).getByText("1 violation")).toBeInTheDocument();
     expect(within(panel).getByText("seamless")).toBeInTheDocument();
   });
+
+  it("renders the eval runner with rubric source, depth score, and repairs", async () => {
+    const fakeCommands = commands({
+      loadAppState: vi.fn().mockResolvedValue({
+        workspacePath: "/tmp/topos",
+        lastThesisId: "workspace-thesis",
+        lastStage: "eval"
+      }),
+      scanWorkspace: vi.fn().mockResolvedValue(
+        inventoryWithFiles([
+          file("RUBRIC.md", "# Binary Rubric\n\n- Preserve the thesis."),
+          file("workspace-thesis/spine.md", "# Thesis\n\n## Thesis Sentence\n\nOperators win because cadence compounds judgment.", 40),
+          file("workspace-thesis/beats.md", "# Beats\n\n- Cadence compounds judgment\n- AI changes operating leverage", 41),
+          file("workspace-thesis/proof-dossier.md", "# Proof\n\nEvidence shows operators improve handoffs.", 42),
+          file("workspace-thesis/draft.md", "# Draft\n\nOperators win because cadence compounds judgment.", 43),
+          file("workspace-thesis/eval.md", "# Eval\n\nPending.", 44)
+        ])
+      )
+    });
+
+    render(<App commands={fakeCommands} />);
+
+    const panel = await screen.findByRole("region", { name: "Eval runner" });
+    expect(within(panel).getByText("Ship gate")).toBeInTheDocument();
+    expect(within(panel).getByText("Depth lens")).toBeInTheDocument();
+    expect(within(panel).getAllByText("RUBRIC.md").length).toBeGreaterThan(0);
+    expect(within(panel).getAllByText(/AI changes operating leverage/).length).toBeGreaterThan(0);
+  });
 });
 
 function commands(overrides: Partial<ToposCommands> = {}): ToposCommands {

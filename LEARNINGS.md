@@ -78,3 +78,18 @@ What the plan missed:
 New pattern:
 
 - For local decision logs, keep the frontend decision builder pure, send only structured accepted-decision fields over Tauri, and let Rust own fixed-target append validation plus the re-scan.
+
+## 2026-06-18 — M3 Eval Runner
+
+What worked:
+
+- Keeping the first eval runner deterministic made the M3 rigor loop testable without adding model credentials, network retries, or report persistence.
+- Passing raw scanned workspace files into the evaluator let rubric-source detection see root and factory rubrics while the thesis parser keeps those files out of the portfolio board.
+
+What the plan missed:
+
+- Root/factory rubric files created a parser edge case: they are workspace inputs for eval, but they should not become standalone thesis cards.
+
+New pattern:
+
+- For scoring surfaces, return a typed run object with blockers, assertions, category scores, rubric provenance, and repairs so UI, future persistence, and future LLM adjudication can share one contract.

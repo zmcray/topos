@@ -12,7 +12,7 @@ A workspace that makes a portfolio of in-flight theses legible and resumable ove
 **Latest PRD:** [Topos MVP](docs/strategy/2026-06-17-topos-mvp-prd.md) (v1, shipped 2026-06-17)
 **Linear Project:** https://linear.app/mcraygroup/project/topos-81f9d56f4dcc
 **Project Registry:** https://app.notion.com/p/382e3aa05a838185ac58c132ad7cf9e9
-**Stage:** M2 Yours in review; MCR-268 through MCR-271 PR stack open
+**Stage:** M3 Rigor started; MCR-272 eval runner implemented on `zack/mcr-272-eval-runner`, MCR-273 next
 **Council mode:** Selective Expansion
 
 ## Naming
@@ -44,6 +44,8 @@ Infrastructure for the buy-build-hold thesis engine, not a return to the retired
 
 M2 Yours implemented and in review: MCR-268 through MCR-271 are linked to PRs #2-#5, with local verification green and no residuals filed.
 
+M3 Rigor started with MCR-272 Eval runner: deterministic local ship gate, 100-point depth lens, rubric-source detection, and repair guidance are implemented and locally verified. MCR-273 Dirty-flag propagation remains next in the M3 stack.
+
 ## Build Log
 
 | Date | What happened |
@@ -59,3 +61,4 @@ M2 Yours implemented and in review: MCR-268 through MCR-271 are linked to PRs #2
 | 2026-06-17 | MCR-270 Voice & rules harness implemented and verified; PR #4 opened against MCR-269; plan archived at `docs/plans/archive/plan-2026-06-17-voice-rules-harness.md`. |
 | 2026-06-17 | MCR-271 Auto-captured decision log implemented and verified; PR #5 opened against MCR-270; plan archived at `docs/plans/archive/plan-2026-06-17-auto-captured-decision-log.md`. |
 | 2026-06-17 | M2 wrap complete: Linear MCR-268 through MCR-271 moved to In Review; tests passed (`npm test`, `npm run typecheck`, `npm run build`, `cargo test --manifest-path src-tauri/Cargo.toml`); GitHub checks: none reported. |
+| 2026-06-18 | MCR-272 Eval runner implemented and verified on `zack/mcr-272-eval-runner`; includes deterministic ship gate, depth lens, rubric-source detection, repair list, and parser guard for root/factory rubric files. |
