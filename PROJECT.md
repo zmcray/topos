@@ -52,7 +52,7 @@ M2 Yours implemented and in review: MCR-268 through MCR-271 are linked to PRs #2
 
 M3 Rigor started with MCR-272 Eval runner: deterministic local ship gate, 100-point depth lens, rubric-source detection, and repair guidance are implemented and locally verified. MCR-273 Dirty-flag propagation remains next in the M3 stack.
 
-M4-M6 expansion shipped in PRD v1 and then sharpened around the argument spine: Native Block Workspace before full Cicero write powers, then local packaging for daily dogfooding. Linear issues MCR-279 through MCR-290 are in Backlog and attached to real project milestones.
+M4-M6 expansion shipped in PRD v1 and then sharpened around the argument spine: Native Block Workspace before full Cicero write powers, then local packaging for daily dogfooding. MCR-279 Native stage block + argument-role model is in progress on `zack/mcr-279-native-stage-block-argument-role-model` with CEO/engineering plan gates clear and baseline verification green.
 
 ## Build Log
 
@@ -71,3 +71,4 @@ M4-M6 expansion shipped in PRD v1 and then sharpened around the argument spine: 
 | 2026-06-17 | M2 wrap complete: Linear MCR-268 through MCR-271 moved to In Review; tests passed (`npm test`, `npm run typecheck`, `npm run build`, `cargo test --manifest-path src-tauri/Cargo.toml`); GitHub checks: none reported. |
 | 2026-06-18 | MCR-272 Eval runner implemented and verified on `zack/mcr-272-eval-runner`; PR #6 opened against MCR-271; plan archived at `docs/plans/archive/plan-2026-06-18-eval-runner.md`. |
 | 2026-06-19 | Topos Native Block Workspace PRD shipped: M4-M6 issues MCR-279 through MCR-290 created, then real Linear milestones were attached. First build issue: MCR-279. |
+| 2026-06-19 | MCR-279 Native stage block + argument-role model build started on `zack/mcr-279-native-stage-block-argument-role-model`; CEO and engineering plan reviews cleared in `docs/plans/plan-2026-06-19-native-stage-block-argument-role-model.md`; baseline passed (`npm test`, `npm run typecheck`, `npm run build`, `cargo test --manifest-path src-tauri/Cargo.toml`). |

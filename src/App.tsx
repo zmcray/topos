@@ -22,6 +22,13 @@ import { useEffect, useMemo, useState } from "react";
 import toposIconUrl from "./assets/brand/topos-icon.svg";
 import { MarkdownEditor } from "./components/MarkdownEditor";
 import { sampleInventory } from "./sample-data";
+import {
+  ARGUMENT_ROLE_LABELS,
+  SPINE_SLOT_LABELS,
+  buildBlockWorkspace,
+  type ArgumentRole,
+  type BlockWorkspace
+} from "./domain/blocks";
 import { buildCiceroStageContext, type CiceroStageContext } from "./domain/cicero";
 import { buildAcceptedEditDecision, type AcceptedEditDecision } from "./domain/decisions";
 import {
@@ -67,6 +74,7 @@ export function App({ commands = tauriCommands }: AppProps) {
   const selectedThesis = workspace.theses.find((thesis) => thesis.id === selectedThesisId);
   const activeStage = selectedThesis?.stageArtifacts.find((artifact) => artifact.stage === selectedStage);
   const ciceroContext = selectedThesis ? buildCiceroStageContext(selectedThesis, selectedStage) : undefined;
+  const blockWorkspace = useMemo(() => (selectedThesis ? buildBlockWorkspace(selectedThesis) : undefined), [selectedThesis]);
   const draftCanvasState = selectedThesis ? buildDraftCanvasState(selectedThesis, workspace.workspacePath) : undefined;
   const persistedDraftText = selectedThesis?.stageArtifacts.find((artifact) => artifact.stage === "draft")?.content ?? "";
   const [draftText, setDraftText] = useState("");
@@ -429,11 +437,15 @@ export function App({ commands = tauriCommands }: AppProps) {
 
               <div className="side-stack">
                 {isLockingStage(selectedStage) ? (
-                  <LockLedger thesis={selectedThesis} activeStage={activeStage} selectedStage={selectedStage} />
+                  <>
+                    <LockLedger thesis={selectedThesis} activeStage={activeStage} selectedStage={selectedStage} />
+                    {blockWorkspace ? <BlockWorkspacePanel workspace={blockWorkspace} /> : null}
+                  </>
                 ) : (
                   <>
                     {ciceroContext ? <CiceroPanel context={ciceroContext} /> : null}
                     {selectedStage === "eval" ? <VoiceRulesPanel harness={voiceRulesHarness} title="Eval voice signal" /> : null}
+                    {blockWorkspace ? <BlockWorkspacePanel workspace={blockWorkspace} /> : null}
                     <ResumePanel thesis={selectedThesis} />
                   </>
                 )}
@@ -679,6 +691,110 @@ function LockLedger({
           </li>
         ))}
       </ul>
+    </aside>
+  );
+}
+
+function BlockWorkspacePanel({ workspace }: { workspace: BlockWorkspace }) {
+  const roleCounts = workspace.blocks.reduce<Map<ArgumentRole, number>>((counts, block) => {
+    counts.set(block.argumentRole, (counts.get(block.argumentRole) ?? 0) + 1);
+    return counts;
+  }, new Map());
+  const roles = Array.from(roleCounts.entries()).sort(([a], [b]) => ARGUMENT_ROLE_LABELS[a].localeCompare(ARGUMENT_ROLE_LABELS[b]));
+  const visibleBlocks = workspace.blocks.slice(0, 6);
+  const diagnostics = workspace.diagnostics.slice(0, 4);
+  const completeness = workspace.spine.completeness;
+  const nextSlot = completeness.nextMissingSlot ? SPINE_SLOT_LABELS[completeness.nextMissingSlot] : "Complete";
+
+  return (
+    <aside className="block-workspace-panel" aria-label="Block workspace">
+      <div className="section-heading">
+        <span className="eyebrow">Argument blocks</span>
+        <h2>Block workspace</h2>
+      </div>
+
+      <div className="block-summary-grid" aria-label="Block summary">
+        <span>
+          <strong>{workspace.blocks.length}</strong>
+          <small>blocks</small>
+        </span>
+        <span>
+          <strong>
+            {completeness.filled}/{completeness.total}
+          </strong>
+          <small>spine</small>
+        </span>
+        <span>
+          <strong>{workspace.diagnostics.length}</strong>
+          <small>diagnostics</small>
+        </span>
+      </div>
+
+      <section className="block-role-cloud" aria-label="Argument roles">
+        {roles.length ? (
+          roles.map(([role, count]) => (
+            <span key={role} className="block-role-chip">
+              <span>{ARGUMENT_ROLE_LABELS[role]}</span>
+              <b>{count}</b>
+            </span>
+          ))
+        ) : (
+          <p className="rule-empty">No derived roles yet.</p>
+        )}
+      </section>
+
+      <section className="block-spine-summary" aria-label="Spine coverage">
+        <div>
+          <h3>Spine coverage</h3>
+          <span>Next: {nextSlot}</span>
+        </div>
+        <ul className="spine-slot-list">
+          {workspace.spine.slots.map((slot) => (
+            <li key={slot.key} className={`spine-slot ${slot.status}`}>
+              <span>{slot.label}</span>
+              <small>{slot.status}</small>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="block-list-section" aria-label="Derived blocks">
+        <h3>Derived blocks</h3>
+        {visibleBlocks.length ? (
+          <ul className="block-list">
+            {visibleBlocks.map((block) => (
+              <li key={block.id} className={block.confidence}>
+                <div>
+                  <strong>{ARGUMENT_ROLE_LABELS[block.argumentRole]}</strong>
+                  <small>{block.source.relativePath ?? STAGE_LABELS[block.stage]}</small>
+                </div>
+                <p>{block.content}</p>
+                <footer>
+                  <span>{block.spineSlot ? SPINE_SLOT_LABELS[block.spineSlot] : "unlinked"}</span>
+                  <span>{block.confidence} confidence</span>
+                </footer>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="rule-empty">No derived blocks yet.</p>
+        )}
+      </section>
+
+      {diagnostics.length ? (
+        <section className="block-diagnostics" aria-label="Block diagnostics">
+          <h3>Diagnostics</h3>
+          <ul>
+            {diagnostics.map((diagnostic) => (
+              <li key={diagnostic.id} className={diagnostic.severity}>
+                <strong>{diagnostic.severity}</strong>
+                <p>{diagnostic.message}</p>
+                {diagnostic.sourcePath ? <small>{diagnostic.sourcePath}</small> : null}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
     </aside>
   );
 }
