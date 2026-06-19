@@ -5,7 +5,6 @@ import {
   FolderOpen,
   Gauge,
   Lock,
-  Mic,
   PanelLeft,
   Plus,
   RefreshCw,
@@ -585,9 +584,12 @@ export function App({ commands = tauriCommands }: AppProps) {
                   className={thesis.id === selectedThesis?.id ? "thesis-row selected" : "thesis-row"}
                   onClick={() => void selectThesis(thesis)}
                 >
-                  <span>
+                  <span className="thesis-row-copy">
                     <strong>{thesis.title}</strong>
-                    <small>{STAGE_LABELS[thesis.currentStage]} · {thesis.resumeContext.contextSignal}</small>
+                    <small className="thesis-stage-line">
+                      {STAGE_LABELS[thesis.currentStage]} · {thesis.completedStages.length}/{STAGES.length} locked
+                    </small>
+                    <small className="thesis-folder-line">{thesis.folder}</small>
                   </span>
                   <ChevronRight size={16} />
                 </button>
@@ -702,7 +704,10 @@ export function App({ commands = tauriCommands }: AppProps) {
             </section>
           </section>
         ) : workspace.theses.length ? (
-          <PortfolioBoard workspace={workspace} selectedThesisId={undefined} onSelect={selectThesis} />
+          <section className="portfolio-workspace">
+            <PortfolioOverview workspace={workspace} />
+            <PortfolioBoard workspace={workspace} selectedThesisId={undefined} onSelect={selectThesis} />
+          </section>
         ) : (
           <div className="empty-state wide">No theses found in this workspace.</div>
         )}
@@ -948,7 +953,12 @@ function StageChatPanel({
           </section>
         ) : null}
       </section>
-      <ChatComposer selectedStage={selectedStage} disabled={isStreaming} onSend={onSend} />
+      <ChatComposer
+        selectedStage={selectedStage}
+        disabled={isStreaming || providerState.status === "blocked"}
+        statusLabel={providerState.status === "blocked" ? "Configure Cicero provider" : "Cicero · local context"}
+        onSend={onSend}
+      />
     </article>
   );
 }
@@ -956,10 +966,12 @@ function StageChatPanel({
 function ChatComposer({
   selectedStage,
   disabled,
+  statusLabel,
   onSend
 }: {
   selectedStage: StageKey;
   disabled?: boolean;
+  statusLabel: string;
   onSend(message: string): void;
 }) {
   const [message, setMessage] = useState("");
@@ -985,13 +997,7 @@ function ChatComposer({
         disabled={disabled}
       />
       <div className="composer-actions">
-        <button type="button" aria-label="Add context">
-          <Plus size={18} />
-        </button>
-        <span>Cicero · local context</span>
-        <button type="button" aria-label="Dictate message">
-          <Mic size={18} />
-        </button>
+        <span>{statusLabel}</span>
         <button type="submit" className="send-button" aria-label="Send message" disabled={disabled || !message.trim()}>
           <Send size={18} />
         </button>
@@ -1616,14 +1622,47 @@ function PortfolioBoard({
                 >
                   <strong>{thesis.title}</strong>
                   <span>{thesis.completedStages.length}/{STAGES.length} stages</span>
+                  <small className="thesis-card-folder">{thesis.folder}</small>
                   <small>{thesis.resumeContext.contextSignal}</small>
                 </button>
               ))}
+              {!theses.length ? <div className="empty-column-state">No theses</div> : null}
             </div>
           </div>
         );
       })}
     </section>
+  );
+}
+
+function PortfolioOverview({ workspace }: { workspace: ParsedWorkspace }) {
+  const warnings = workspace.diagnostics.filter((diagnostic) => diagnostic.severity !== "info");
+  const activeStages = STAGES.filter((stage) => workspace.theses.some((thesis) => thesis.currentStage === stage)).length;
+
+  return (
+    <header className="portfolio-overview">
+      <div>
+        <span className="eyebrow">{workspace.workspaceName}</span>
+        <h1>Portfolio board</h1>
+        <p>
+          {formatCount(workspace.theses.length, "thesis")} across {formatCount(activeStages, "active stage")}.
+        </p>
+      </div>
+      <dl aria-label="Workspace summary">
+        <div>
+          <dt>Files</dt>
+          <dd>{workspace.summary.filesRead}</dd>
+        </div>
+        <div>
+          <dt>Warnings</dt>
+          <dd>{warnings.length}</dd>
+        </div>
+        <div>
+          <dt>Updated</dt>
+          <dd>{formatTime(workspace.scannedAt)}</dd>
+        </div>
+      </dl>
+    </header>
   );
 }
 
@@ -1751,7 +1790,7 @@ function CiceroPanel({
 function ResumePanel({ thesis }: { thesis: Thesis }) {
   const context = thesis.resumeContext;
   return (
-    <aside className="context-panel">
+    <aside className="context-panel" aria-label="Resume context">
       <div className="section-heading">
         <span className="eyebrow">Resume Context</span>
         <h2>{context.contextSignal}</h2>
@@ -1931,7 +1970,7 @@ function ScanStatus({
 }) {
   const warnings = workspace.diagnostics.filter((diagnostic) => diagnostic.severity !== "info");
   return (
-    <section className="scan-status" aria-label="Scan status">
+    <section className="scan-status" aria-label="Scan status" aria-busy={isLoading}>
       <div>
         <strong>{workspace.workspaceName}</strong>
         <small>{appState.workspacePath ?? workspace.workspacePath ?? "sample workspace"}</small>

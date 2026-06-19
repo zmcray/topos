@@ -23,11 +23,16 @@ const editorTheme = EditorView.theme({
   },
   ".cm-scroller": {
     fontFamily: '"SFMono-Regular", Consolas, "Liberation Mono", monospace',
-    lineHeight: "1.55"
+    lineHeight: "1.55",
+    minHeight: "420px"
   },
   ".cm-content": {
     caretColor: "#d87948",
-    padding: "16px"
+    padding: "18px",
+    maxWidth: "920px"
+  },
+  ".cm-line": {
+    padding: "0 2px"
   },
   ".cm-gutters": {
     color: "#67645d",
@@ -67,6 +72,7 @@ export function MarkdownEditor({
       basicSetup,
       markdown(),
       editorTheme,
+      EditorView.lineWrapping,
       EditorView.editable.of(!disabled),
       EditorState.readOnly.of(disabled),
       EditorView.updateListener.of((update: ViewUpdate) => {
