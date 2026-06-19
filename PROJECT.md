@@ -9,10 +9,10 @@ A workspace that makes a portfolio of in-flight theses legible and resumable ove
 | Linear | https://linear.app/mcraygroup/project/topos-81f9d56f4dcc |
 | GitHub | https://github.com/zmcray/topos |
 
-**Latest PRD:** [Topos MVP](docs/strategy/2026-06-17-topos-mvp-prd.md) (v1, shipped 2026-06-17)
+**Latest PRD:** [Topos Native Block Workspace](docs/strategy/2026-06-19-topos-native-block-workspace-prd.md) (v1, shipped 2026-06-19)
 **Linear Project:** https://linear.app/mcraygroup/project/topos-81f9d56f4dcc
 **Project Registry:** https://app.notion.com/p/382e3aa05a838185ac58c132ad7cf9e9
-**Stage:** M3 Rigor started; MCR-272 eval runner implemented on `zack/mcr-272-eval-runner`, MCR-273 next
+**Stage:** M4 Native Block Workspace scoped; MCR-279 native stage block + argument-role model is next
 **Council mode:** Selective Expansion
 
 ## Naming
@@ -31,6 +31,12 @@ Makes a portfolio of weeks-long, in-flight arguments legible and resumable, and 
 - **M2 Yours:** Cicero (context-aware stage agent), drafting/markup canvas (scoped), voice & rules harness, auto-captured decision log.
 - **M3 Rigor:** eval runner (binary + 100-pt depth lens), dirty-flag propagation.
 
+## Next expansion (12 scoped issues, 3 milestones)
+
+- **M4 Native Block Workspace:** stage-native blocks, structured spine, argument roles, in-app block creation, block movement, canonical markdown persistence, import intake, provenance and decision trail.
+- **M5 Cicero Live Loop:** local provider/key config, streaming Cicero chat, spine-aware structured action proposals, approved agent writes.
+- **M6 Dogfood Packaging:** local Tauri app packaging and a real workspace dogfood pass.
+
 ## Open before build
 
 - Who builds it (Zack + AI coding assist, or a contractor) ... determines calendar risk.
@@ -45,6 +51,8 @@ Infrastructure for the buy-build-hold thesis engine, not a return to the retired
 M2 Yours implemented and in review: MCR-268 through MCR-271 are linked to PRs #2-#5, with local verification green and no residuals filed.
 
 M3 Rigor started with MCR-272 Eval runner: deterministic local ship gate, 100-point depth lens, rubric-source detection, and repair guidance are implemented and locally verified. MCR-273 Dirty-flag propagation remains next in the M3 stack.
+
+M4-M6 expansion shipped in PRD v1 and then sharpened around the argument spine: Native Block Workspace before full Cicero write powers, then local packaging for daily dogfooding. Linear issues MCR-279 through MCR-290 are in Backlog and attached to real project milestones.
 
 ## Build Log
 
@@ -62,3 +70,4 @@ M3 Rigor started with MCR-272 Eval runner: deterministic local ship gate, 100-po
 | 2026-06-17 | MCR-271 Auto-captured decision log implemented and verified; PR #5 opened against MCR-270; plan archived at `docs/plans/archive/plan-2026-06-17-auto-captured-decision-log.md`. |
 | 2026-06-17 | M2 wrap complete: Linear MCR-268 through MCR-271 moved to In Review; tests passed (`npm test`, `npm run typecheck`, `npm run build`, `cargo test --manifest-path src-tauri/Cargo.toml`); GitHub checks: none reported. |
 | 2026-06-18 | MCR-272 Eval runner implemented and verified on `zack/mcr-272-eval-runner`; PR #6 opened against MCR-271; plan archived at `docs/plans/archive/plan-2026-06-18-eval-runner.md`. |
+| 2026-06-19 | Topos Native Block Workspace PRD shipped: M4-M6 issues MCR-279 through MCR-290 created, then real Linear milestones were attached. First build issue: MCR-279. |
