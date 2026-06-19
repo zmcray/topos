@@ -101,6 +101,37 @@ pub async fn save_draft(
 }
 
 #[tauri::command]
+pub async fn save_stage_artifact(
+    thesis_folder: String,
+    relative_path: String,
+    expected_modified_at: Option<u64>,
+    content: String,
+    state: State<'_, Mutex<AppSettings>>,
+) -> Result<WorkspaceInventory, CommandError> {
+    let workspace = {
+        let settings = state.lock().map_err(|_| {
+            CommandError::new("WorkspaceAccessDenied", "Could not lock app settings.")
+        })?;
+        settings.workspace_path.clone()
+    };
+
+    let Some(workspace) = workspace else {
+        return Err(CommandError::new(
+            "WorkspaceAccessDenied",
+            "No workspace has been selected.",
+        ));
+    };
+
+    save_draft_to_workspace(
+        &PathBuf::from(workspace),
+        &thesis_folder,
+        Some(relative_path.as_str()),
+        expected_modified_at,
+        &content,
+    )
+}
+
+#[tauri::command]
 pub async fn append_decision(
     thesis_folder: String,
     stage: String,
@@ -166,6 +197,28 @@ pub async fn save_selection(
 }
 
 #[tauri::command]
+pub async fn save_agent_settings(
+    provider: String,
+    model: String,
+    api_key: String,
+    state: State<'_, Mutex<AppSettings>>,
+) -> Result<AppSettings, CommandError> {
+    let mut settings = state
+        .lock()
+        .map_err(|_| CommandError::new("WorkspaceAccessDenied", "Could not lock app settings."))?;
+    settings.cicero_provider = non_empty(provider);
+    settings.cicero_model = non_empty(model);
+    settings.cicero_api_key = non_empty(api_key);
+    save_settings(&settings).map_err(|error| {
+        CommandError::new(
+            "WorkspaceAccessDenied",
+            format!("Could not persist Cicero provider settings: {error}"),
+        )
+    })?;
+    Ok(settings.clone())
+}
+
+#[tauri::command]
 pub async fn clear_workspace(
     state: State<'_, Mutex<AppSettings>>,
 ) -> Result<AppSettings, CommandError> {
@@ -182,4 +235,13 @@ pub async fn clear_workspace(
         )
     })?;
     Ok(settings.clone())
+}
+
+fn non_empty(value: String) -> Option<String> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
+        None
+    } else {
+        Some(trimmed.to_string())
+    }
 }

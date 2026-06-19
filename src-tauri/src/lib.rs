@@ -18,9 +18,11 @@ pub fn run() {
             commands::choose_workspace,
             commands::scan_workspace,
             commands::save_draft,
+            commands::save_stage_artifact,
             commands::append_decision,
             commands::load_app_state,
             commands::save_selection,
+            commands::save_agent_settings,
             commands::clear_workspace
         ])
         .run(tauri::generate_context!())

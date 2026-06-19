@@ -47,4 +47,7 @@ export interface AppState {
   workspacePath?: string;
   lastThesisId?: string;
   lastStage?: string;
+  ciceroProvider?: string;
+  ciceroModel?: string;
+  ciceroApiKey?: string;
 }

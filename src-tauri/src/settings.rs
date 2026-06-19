@@ -74,6 +74,9 @@ mod tests {
             workspace_path: Some("/tmp/workspace".to_string()),
             last_thesis_id: Some("thesis".to_string()),
             last_stage: Some("proof".to_string()),
+            cicero_provider: Some("openai".to_string()),
+            cicero_model: Some("gpt-4.1-mini".to_string()),
+            cicero_api_key: Some("sk-local-test".to_string()),
         };
 
         save_settings(&settings).expect("save settings");

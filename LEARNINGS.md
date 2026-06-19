@@ -109,3 +109,20 @@ What the plan missed:
 New pattern:
 
 - For markdown-to-structured model migrations, ship a read-only derived contract first with deterministic IDs, source metadata, confidence, diagnostics, and coverage math, then let later issues add creation, movement, and canonical persistence against that contract.
+
+## 2026-06-19 — M4-M6 Editable Blocks And Local Cicero
+
+What worked:
+
+- Using readable metadata comments inside stage markdown let Topos persist block role, stage, status, confidence, spine slot, and source path without introducing an opaque app database.
+- Keeping Cicero proposals deterministic and typed made approval-gated writes testable before wiring any external model transport.
+- Treating unmatched markdown as low-confidence Capture intake preserved messy source material without pretending the parser knew more than it did.
+
+What the plan missed:
+
+- The draft canvas already used "Ready" as a status label, so the new block workspace needed block-specific status text to avoid UI/test ambiguity.
+- Tauri packaging was already structurally present, but `bundle.active` still had to be turned on and verified with an actual `.app` launch.
+
+New pattern:
+
+- For local agent writes, generate typed proposals in the frontend domain, apply them only through an explicit acceptance handler, serialize stage blocks back to readable markdown, append a decision record, and re-scan the workspace as the single source of truth.

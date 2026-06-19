@@ -56,6 +56,7 @@ export interface Thesis {
   currentStage: StageKey;
   completedStages: StageKey[];
   stageArtifacts: StageArtifact[];
+  intakeArtifacts: StageArtifact[];
   resumeContext: ResumeContext;
 }
 
@@ -129,6 +130,7 @@ function groupFilesByThesis(files: WorkspaceFile[]): Map<string, WorkspaceFile[]
 function buildThesis(folder: string, files: WorkspaceFile[]): Thesis {
   const stageFiles = new Map<StageKey, WorkspaceFile>();
   const decisionContent = files.filter(isDecisionFile).map((file) => file.content).join("\n\n");
+  const matchedStageFileIds = new Set<string>();
 
   for (const file of files) {
     const stage = matchStage(file);
@@ -138,6 +140,10 @@ function buildThesis(folder: string, files: WorkspaceFile[]): Thesis {
     if (!existing || scoreStageFile(file, stage) > scoreStageFile(existing, stage)) {
       stageFiles.set(stage, file);
     }
+  }
+
+  for (const file of stageFiles.values()) {
+    matchedStageFileIds.add(file.id);
   }
 
   const stageArtifacts = STAGES.map((stage): StageArtifact => {
@@ -158,6 +164,22 @@ function buildThesis(folder: string, files: WorkspaceFile[]): Thesis {
   const completedStages = stageArtifacts.filter((artifact) => artifact.exists).map((artifact) => artifact.stage);
   const currentStage = deriveCurrentStage(completedStages);
   const title = deriveThesisTitle(folder, files);
+  const intakeArtifacts = files
+    .filter((file) => !matchedStageFileIds.has(file.id) && !isDecisionFile(file))
+    .map((file): StageArtifact => {
+      const title = extractTitle(file.content) ?? readableName(stripExtension(file.name));
+      return {
+        stage: "capture",
+        label: "Unsorted intake",
+        exists: true,
+        fileId: file.id,
+        relativePath: file.relativePath,
+        modifiedAt: file.modifiedAt,
+        title,
+        content: file.content,
+        headings: extractHeadings(file.content)
+      };
+    });
 
   return {
     id: slugify(folder || title),
@@ -166,6 +188,7 @@ function buildThesis(folder: string, files: WorkspaceFile[]): Thesis {
     currentStage,
     completedStages,
     stageArtifacts,
+    intakeArtifacts,
     resumeContext: extractResumeContext(stageArtifacts, decisionContent)
   };
 }

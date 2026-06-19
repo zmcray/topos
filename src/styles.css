@@ -241,6 +241,25 @@ textarea {
   background: #30302d;
 }
 
+.primary-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid #d87948;
+  border-radius: 6px;
+  color: #191917;
+  background: #d87948;
+  font-weight: 700;
+}
+
+.primary-action:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
 .scan-status {
   display: grid;
   gap: 8px;
@@ -844,6 +863,127 @@ textarea {
   white-space: pre-wrap;
 }
 
+.live-cicero {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--soft-line);
+  border-radius: var(--radius-md);
+  background: #20201e;
+}
+
+.provider-state {
+  display: grid;
+  gap: 3px;
+  padding: 9px;
+  border: 1px solid #373733;
+  border-left: 3px solid #d0a036;
+  border-radius: 7px;
+  background: #1c1c1a;
+}
+
+.provider-state.configured {
+  border-left-color: #75aa8c;
+}
+
+.provider-state strong {
+  color: #efeee8;
+  font-size: 0.82rem;
+}
+
+.provider-state span {
+  color: #918d83;
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+
+.chat-transcript {
+  display: grid;
+  gap: 8px;
+  max-height: 260px;
+  overflow: auto;
+}
+
+.chat-message {
+  display: grid;
+  gap: 4px;
+  padding: 9px;
+  border: 1px solid #373733;
+  border-radius: 7px;
+  background: #1c1c1a;
+}
+
+.chat-message.user {
+  border-left: 3px solid #d87948;
+}
+
+.chat-message.cicero {
+  border-left: 3px solid #75aa8c;
+}
+
+.chat-message strong {
+  color: #efeee8;
+  font-size: 0.78rem;
+}
+
+.chat-message p {
+  margin: 0;
+  color: #c9c5ba;
+  font-size: 0.86rem;
+  line-height: 1.45;
+  white-space: pre-wrap;
+}
+
+.proposal-review {
+  display: grid;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid #373733;
+}
+
+.proposal-review h3 {
+  margin: 0;
+  color: #c9c5ba;
+  font-size: 0.78rem;
+  text-transform: uppercase;
+}
+
+.proposal-review ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.proposal-review li {
+  display: grid;
+  gap: 8px;
+  padding: 9px;
+  border: 1px solid #373733;
+  border-radius: 7px;
+  background: #1c1c1a;
+}
+
+.proposal-review li > div:last-child {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.proposal-review button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 30px;
+  padding: 0 8px;
+  border: 1px solid #373733;
+  border-radius: 6px;
+  color: #efeee8;
+  background: #2a2a28;
+}
+
 .chat-composer {
   display: grid;
   gap: 10px;
@@ -1397,6 +1537,20 @@ textarea {
   gap: 14px;
 }
 
+.block-workspace-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.block-workspace-actions strong {
+  color: #918d83;
+  font-family: "IBM Plex Mono", "SFMono-Regular", Consolas, monospace;
+  font-size: 0.72rem;
+  text-transform: uppercase;
+}
+
 .block-summary-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1450,6 +1604,68 @@ textarea {
   color: #95b8a4;
   font-family: "IBM Plex Mono", "SFMono-Regular", Consolas, monospace;
   font-size: 0.7rem;
+}
+
+.block-create-form,
+.provider-settings {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid #373733;
+  border-radius: 7px;
+  background: #1c1c1a;
+}
+
+.block-create-form label,
+.provider-settings label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.block-create-form label > span,
+.provider-settings label > span {
+  color: #918d83;
+  font-family: "IBM Plex Mono", "SFMono-Regular", Consolas, monospace;
+  font-size: 0.68rem;
+  text-transform: uppercase;
+}
+
+.block-create-form input,
+.block-create-form select,
+.block-create-form textarea,
+.provider-settings input,
+.provider-settings select,
+.provider-settings textarea,
+.block-list select,
+.block-list textarea {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid #373733;
+  border-radius: 6px;
+  color: #efeee8;
+  background: #222220;
+  outline: 0;
+}
+
+.block-create-form input,
+.block-create-form select,
+.provider-settings input,
+.provider-settings select,
+.block-list select {
+  min-height: 32px;
+  padding: 0 8px;
+}
+
+.block-create-form textarea,
+.provider-settings textarea,
+.block-list textarea {
+  min-height: 68px;
+  padding: 8px;
+  resize: vertical;
+  font-size: 0.85rem;
+  line-height: 1.45;
 }
 
 .block-spine-summary,
@@ -1552,6 +1768,11 @@ textarea {
   border-left-color: #c86f60;
 }
 
+.block-list li.selected {
+  border-color: #85856d;
+  background: #20201e;
+}
+
 .block-list li > div,
 .block-list footer {
   display: flex;
@@ -1578,6 +1799,39 @@ textarea {
   color: #c9c5ba;
   font-size: 0.84rem;
   line-height: 1.45;
+}
+
+.block-edit-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.block-list footer button {
+  min-height: 26px;
+  padding: 0 7px;
+  border: 1px solid #373733;
+  border-radius: 6px;
+  color: #efeee8;
+  background: #2a2a28;
+  font-size: 0.68rem;
+}
+
+.block-provenance {
+  color: #918d83;
+  font-family: "IBM Plex Mono", "SFMono-Regular", Consolas, monospace;
+  font-size: 0.68rem;
+}
+
+.block-provenance summary {
+  cursor: pointer;
+  color: #c9c5ba;
+}
+
+.block-provenance p {
+  margin-top: 5px;
+  font-family: inherit;
+  font-size: inherit;
 }
 
 .block-diagnostics li {

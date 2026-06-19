@@ -6,6 +6,9 @@ pub struct AppSettings {
     pub workspace_path: Option<String>,
     pub last_thesis_id: Option<String>,
     pub last_stage: Option<String>,
+    pub cicero_provider: Option<String>,
+    pub cicero_model: Option<String>,
+    pub cicero_api_key: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
