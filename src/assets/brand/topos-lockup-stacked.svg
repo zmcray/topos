@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="150" height="118" viewBox="0 0 150 118" fill="none" role="img" aria-label="Topos">
+  <defs>
+    
+  </defs>
+  <g transform="translate(43 8) scale(0.9375)">
+    <rect x="12" y="12" width="40" height="40" rx="3" stroke="#EFEEE8" stroke-width="4.4"></rect>
+    <rect x="25" y="25" width="14" height="14" rx="2" stroke="#918D83" stroke-width="4"></rect>
+    <circle cx="32" cy="32" r="4.6" fill="#D87948"></circle>
+  </g>
+  <text x="75" y="100" text-anchor="middle" font-family="&#39;IBM Plex Mono&#39;, ui-monospace, monospace" font-size="19" font-weight="500" letter-spacing="5.2" fill="#EFEEE8">TOPOS</text>
+</svg>

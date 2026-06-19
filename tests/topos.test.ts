@@ -113,6 +113,18 @@ describe("parseWorkspaceInventory", () => {
     expect(parsed.theses.map((thesis) => thesis.folder)).toEqual(["alpha"]);
   });
 
+  it("keeps factory rubric files available to the scan but out of thesis parsing", () => {
+    const parsed = parseWorkspaceInventory(
+      baseInventory([
+        file("RUBRIC.md", "# Binary rubric"),
+        file("_Factory/RUBRIC-ARGUMENT.md", "# Argument rubric"),
+        file("alpha/draft.md", "# Alpha\n\nDraft body.")
+      ])
+    );
+
+    expect(parsed.theses.map((thesis) => thesis.folder)).toEqual(["alpha"]);
+  });
+
   it("includes DECISIONS.md entries in resume context", () => {
     const parsed = parseWorkspaceInventory(
       baseInventory([

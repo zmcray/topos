@@ -3,6 +3,7 @@ import {
   Check,
   ChevronRight,
   FolderOpen,
+  Gauge,
   Lock,
   Mic,
   PanelLeft,
@@ -18,6 +19,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
+import toposIconUrl from "./assets/brand/topos-icon.svg";
 import { MarkdownEditor } from "./components/MarkdownEditor";
 import { sampleInventory } from "./sample-data";
 import { buildCiceroStageContext, type CiceroStageContext } from "./domain/cicero";
@@ -32,6 +34,7 @@ import {
   type DraftProposal,
   type DraftSelection
 } from "./domain/draft";
+import { buildEvalRun, type EvalRun } from "./domain/evaluation";
 import { buildVoiceRulesHarness, type VoiceRulesHarness } from "./domain/rules";
 import { STAGE_LABELS, STAGES, type ParsedWorkspace, type StageKey, type Thesis, parseWorkspaceInventory } from "./domain/topos";
 import type { AppState, ScanDiagnostic, WorkspaceInventory } from "./domain/scan";
@@ -51,11 +54,16 @@ export function App({ commands = tauriCommands }: AppProps) {
   const [appState, setAppState] = useState<AppState>({});
   const [selectedThesisId, setSelectedThesisId] = useState<string>();
   const [selectedStage, setSelectedStage] = useState<StageKey>("capture");
+  const [railStageFilter, setRailStageFilter] = useState<StageKey | "all">("all");
   const [isRailCollapsed, setIsRailCollapsed] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<AppError>();
 
   const workspace = useMemo(() => parseWorkspaceInventory(inventory), [inventory]);
+  const railTheses = useMemo(
+    () => (railStageFilter === "all" ? workspace.theses : workspace.theses.filter((thesis) => thesis.currentStage === railStageFilter)),
+    [railStageFilter, workspace.theses]
+  );
   const selectedThesis = workspace.theses.find((thesis) => thesis.id === selectedThesisId);
   const activeStage = selectedThesis?.stageArtifacts.find((artifact) => artifact.stage === selectedStage);
   const ciceroContext = selectedThesis ? buildCiceroStageContext(selectedThesis, selectedStage) : undefined;
@@ -73,6 +81,17 @@ export function App({ commands = tauriCommands }: AppProps) {
   const voiceRulesHarness = useMemo(
     () => buildVoiceRulesHarness(inventory, selectedStage === "draft" ? draftText : persistedDraftText),
     [draftText, inventory, persistedDraftText, selectedStage]
+  );
+  const evalRun = useMemo(
+    () =>
+      selectedThesis
+        ? buildEvalRun({
+            thesis: selectedThesis,
+            voiceRulesHarness,
+            workspaceFiles: inventory.files
+          })
+        : undefined,
+    [inventory.files, selectedThesis, voiceRulesHarness]
   );
 
   useEffect(() => {
@@ -302,8 +321,15 @@ export function App({ commands = tauriCommands }: AppProps) {
               onClick={() => void showHome()}
               aria-current={selectedThesis ? undefined : "page"}
             >
-              <span className="eyebrow">Topos</span>
-              <h1>Thesis Portfolio</h1>
+              <span className="brand-lockup">
+                <span className="brand-mark-frame" aria-hidden="true">
+                  <img src={toposIconUrl} alt="" />
+                </span>
+                <span>
+                  <span className="eyebrow">Topos</span>
+                  <h1>Thesis Portfolio</h1>
+                </span>
+              </span>
             </button>
           )}
           <button
@@ -342,8 +368,10 @@ export function App({ commands = tauriCommands }: AppProps) {
 
             <ScanStatus workspace={workspace} appState={appState} isLoading={isLoading} error={error} />
 
+            <StageFilter selectedStage={railStageFilter} onSelect={setRailStageFilter} />
+
             <nav className="thesis-list" aria-label="Thesis index">
-              {workspace.theses.map((thesis) => (
+              {railTheses.map((thesis) => (
                 <button
                   key={thesis.id}
                   type="button"
@@ -357,6 +385,7 @@ export function App({ commands = tauriCommands }: AppProps) {
                   <ChevronRight size={16} />
                 </button>
               ))}
+              {!railTheses.length ? <div className="empty-rail-state">No theses in this stage.</div> : null}
             </nav>
           </>
         )}
@@ -365,11 +394,14 @@ export function App({ commands = tauriCommands }: AppProps) {
       <section className="workspace">
         {selectedThesis ? (
           <section className="selected-workspace">
+            <SelectedThesisMasthead thesis={selectedThesis} selectedStage={selectedStage} />
             <StagePipeline thesis={selectedThesis} selectedStage={selectedStage} onSelect={(stage) => void selectStage(stage)} />
 
             <section className={isLockingStage(selectedStage) ? "stage-workspace with-lock-ledger" : "stage-workspace"}>
               <div className="primary-stage">
-                {selectedStage === "draft" && draftCanvasState ? (
+                {selectedStage === "eval" && evalRun ? (
+                  <EvalStagePanel run={evalRun} />
+                ) : selectedStage === "draft" && draftCanvasState ? (
                   <DraftCanvas
                     state={draftCanvasState}
                     value={draftText}
@@ -415,6 +447,74 @@ export function App({ commands = tauriCommands }: AppProps) {
         )}
       </section>
     </main>
+  );
+}
+
+function StageFilter({
+  selectedStage,
+  onSelect
+}: {
+  selectedStage: StageKey | "all";
+  onSelect(stage: StageKey | "all"): void;
+}) {
+  return (
+    <section className="stage-filter" aria-label="Stage filter">
+      <div className="rail-section-label">
+        <span>Stage filter</span>
+        <strong>{selectedStage === "all" ? "All" : STAGE_LABELS[selectedStage]}</strong>
+      </div>
+      <div className="stage-filter-track">
+        <button
+          type="button"
+          className={selectedStage === "all" ? "selected" : undefined}
+          onClick={() => onSelect("all")}
+          aria-pressed={selectedStage === "all"}
+        >
+          All
+        </button>
+        {STAGES.map((stage) => (
+          <button
+            type="button"
+            key={stage}
+            className={selectedStage === stage ? "selected" : undefined}
+            onClick={() => onSelect(stage)}
+            aria-pressed={selectedStage === stage}
+          >
+            {STAGE_LABELS[stage].replace(" / Spine", "")}
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function SelectedThesisMasthead({ thesis, selectedStage }: { thesis: Thesis; selectedStage: StageKey }) {
+  const activeStage = thesis.stageArtifacts.find((artifact) => artifact.stage === selectedStage);
+  const lockedCount = thesis.completedStages.length;
+  const thesisSignal = thesis.resumeContext.thesisSentence ?? thesis.resumeContext.contextSignal;
+
+  return (
+    <header className="thesis-masthead">
+      <div className="masthead-copy">
+        <span className="eyebrow">Selected thesis</span>
+        <h1>{thesis.title}</h1>
+        <p>{thesisSignal}</p>
+      </div>
+      <dl className="masthead-meta" aria-label="Selected thesis metadata">
+        <div>
+          <dt>Stage</dt>
+          <dd>{STAGE_LABELS[selectedStage]}</dd>
+        </div>
+        <div>
+          <dt>Artifact</dt>
+          <dd>{activeStage?.relativePath ?? "No artifact yet"}</dd>
+        </div>
+        <div>
+          <dt>Locked</dt>
+          <dd>{lockedCount}/{STAGES.length}</dd>
+        </div>
+      </dl>
+    </header>
   );
 }
 
@@ -715,6 +815,102 @@ function DraftCanvas({
         onSelectionChange={onSelectionChange}
       />
     </article>
+  );
+}
+
+function EvalStagePanel({ run }: { run: EvalRun }) {
+  const failedAssertions = run.assertions.filter((assertion) => assertion.status === "fail").length;
+  return (
+    <section className={`reader eval-runner ${run.status}`} aria-label="Eval runner">
+      <div className="eval-hero">
+        <div className="section-heading">
+          <span className="eyebrow">Eval Runner</span>
+          <h2>Ship gate</h2>
+        </div>
+        <div className="eval-score" aria-label="Depth score">
+          <Gauge size={22} aria-hidden="true" />
+          <span>
+            <strong>{run.totalScore}</strong>
+            <small>/ {run.maxScore}</small>
+          </span>
+        </div>
+      </div>
+
+      <div className="eval-status-row">
+        <span className={`eval-status-pill ${run.status}`}>{run.statusLabel}</span>
+        <span>{failedAssertions ? `${failedAssertions} repair signal${failedAssertions === 1 ? "" : "s"}` : "All assertions holding"}</span>
+      </div>
+
+      <div className="eval-rubrics">
+        <h3>Rubric source</h3>
+        <ul>
+          {run.rubricSources.map((source) => (
+            <li key={source.id}>{source.relativePath ?? source.label}</li>
+          ))}
+        </ul>
+      </div>
+
+      {run.blockers.length ? (
+        <div className="plain-callout">
+          <h3>Blockers</h3>
+          <ul>
+            {run.blockers.map((blocker) => (
+              <li key={blocker}>{blocker}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
+      <div className="eval-grid">
+        <section className="eval-section" aria-label="Binary assertions">
+          <h3>Binary assertions</h3>
+          <ul className="eval-assertions">
+            {run.assertions.map((assertion) => (
+              <li key={assertion.id} className={assertion.status}>
+                <span className="assertion-mark" aria-label={assertion.status === "pass" ? "Passing" : "Needs repair"}>
+                  {assertion.status === "pass" ? <Check size={14} /> : <AlertTriangle size={14} />}
+                </span>
+                <span>
+                  <strong>{assertion.label}</strong>
+                  <small>{assertion.evidence}</small>
+                  {assertion.repair ? <p>{assertion.repair}</p> : null}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <section className="eval-section" aria-label="Depth lens">
+          <h3>Depth lens</h3>
+          <ul className="eval-categories">
+            {run.categories.map((category) => (
+              <li key={category.id}>
+                <span>
+                  <strong>{category.label}</strong>
+                  <small>{category.summary}</small>
+                </span>
+                <b>
+                  {category.score}/{category.maxScore}
+                </b>
+              </li>
+            ))}
+          </ul>
+        </section>
+      </div>
+
+      <section className="eval-section" aria-label="Repair list">
+        <h3>Repairs</h3>
+        {run.repairs.length ? (
+          <ol className="repair-list">
+            {run.repairs.map((repair) => (
+              <li key={repair}>{repair}</li>
+            ))}
+          </ol>
+        ) : (
+          <p className="rule-empty">No repairs required by the deterministic gate.</p>
+        )}
+      </section>
+    </section>
   );
 }
 

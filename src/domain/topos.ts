@@ -91,8 +91,10 @@ const IGNORED_FOLDER_NAMES = new Set([
   "templates"
 ]);
 
+const FACTORY_RUBRIC_NAMES = new Set(["rubric.md", "rubric-argument.md"]);
+
 export function parseWorkspaceInventory(inventory: WorkspaceInventory): ParsedWorkspace {
-  const files = inventory.files.filter((file) => !isIgnoredPath(file.relativePath));
+  const files = inventory.files.filter((file) => !isIgnoredPath(file.relativePath) && !isWorkspaceRubricFile(file));
   const grouped = groupFilesByThesis(files);
   const theses = Array.from(grouped.entries())
     .map(([folder, thesisFiles]) => buildThesis(folder, thesisFiles))
@@ -337,6 +339,14 @@ function isIgnoredPath(relativePath: string): boolean {
     const normalized = part.toLowerCase();
     return normalized.startsWith(".") || IGNORED_FOLDER_NAMES.has(normalized);
   });
+}
+
+function isWorkspaceRubricFile(file: WorkspaceFile): boolean {
+  if (!FACTORY_RUBRIC_NAMES.has(file.name.toLowerCase())) return false;
+
+  const parts = splitPath(file.relativePath);
+  const parent = parts.at(-2)?.toLowerCase();
+  return parts.length === 1 || parent === "_factory" || parent === "factory";
 }
 
 function deriveWorkspaceName(path?: string): string | undefined {
