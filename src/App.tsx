@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
+import toposIconUrl from "./assets/brand/topos-icon.svg";
 import { MarkdownEditor } from "./components/MarkdownEditor";
 import { sampleInventory } from "./sample-data";
 import { buildCiceroStageContext, type CiceroStageContext } from "./domain/cicero";
@@ -53,11 +54,16 @@ export function App({ commands = tauriCommands }: AppProps) {
   const [appState, setAppState] = useState<AppState>({});
   const [selectedThesisId, setSelectedThesisId] = useState<string>();
   const [selectedStage, setSelectedStage] = useState<StageKey>("capture");
+  const [railStageFilter, setRailStageFilter] = useState<StageKey | "all">("all");
   const [isRailCollapsed, setIsRailCollapsed] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<AppError>();
 
   const workspace = useMemo(() => parseWorkspaceInventory(inventory), [inventory]);
+  const railTheses = useMemo(
+    () => (railStageFilter === "all" ? workspace.theses : workspace.theses.filter((thesis) => thesis.currentStage === railStageFilter)),
+    [railStageFilter, workspace.theses]
+  );
   const selectedThesis = workspace.theses.find((thesis) => thesis.id === selectedThesisId);
   const activeStage = selectedThesis?.stageArtifacts.find((artifact) => artifact.stage === selectedStage);
   const ciceroContext = selectedThesis ? buildCiceroStageContext(selectedThesis, selectedStage) : undefined;
@@ -315,8 +321,15 @@ export function App({ commands = tauriCommands }: AppProps) {
               onClick={() => void showHome()}
               aria-current={selectedThesis ? undefined : "page"}
             >
-              <span className="eyebrow">Topos</span>
-              <h1>Thesis Portfolio</h1>
+              <span className="brand-lockup">
+                <span className="brand-mark-frame" aria-hidden="true">
+                  <img src={toposIconUrl} alt="" />
+                </span>
+                <span>
+                  <span className="eyebrow">Topos</span>
+                  <h1>Thesis Portfolio</h1>
+                </span>
+              </span>
             </button>
           )}
           <button
@@ -355,8 +368,10 @@ export function App({ commands = tauriCommands }: AppProps) {
 
             <ScanStatus workspace={workspace} appState={appState} isLoading={isLoading} error={error} />
 
+            <StageFilter selectedStage={railStageFilter} onSelect={setRailStageFilter} />
+
             <nav className="thesis-list" aria-label="Thesis index">
-              {workspace.theses.map((thesis) => (
+              {railTheses.map((thesis) => (
                 <button
                   key={thesis.id}
                   type="button"
@@ -370,6 +385,7 @@ export function App({ commands = tauriCommands }: AppProps) {
                   <ChevronRight size={16} />
                 </button>
               ))}
+              {!railTheses.length ? <div className="empty-rail-state">No theses in this stage.</div> : null}
             </nav>
           </>
         )}
@@ -378,6 +394,7 @@ export function App({ commands = tauriCommands }: AppProps) {
       <section className="workspace">
         {selectedThesis ? (
           <section className="selected-workspace">
+            <SelectedThesisMasthead thesis={selectedThesis} selectedStage={selectedStage} />
             <StagePipeline thesis={selectedThesis} selectedStage={selectedStage} onSelect={(stage) => void selectStage(stage)} />
 
             <section className={isLockingStage(selectedStage) ? "stage-workspace with-lock-ledger" : "stage-workspace"}>
@@ -430,6 +447,74 @@ export function App({ commands = tauriCommands }: AppProps) {
         )}
       </section>
     </main>
+  );
+}
+
+function StageFilter({
+  selectedStage,
+  onSelect
+}: {
+  selectedStage: StageKey | "all";
+  onSelect(stage: StageKey | "all"): void;
+}) {
+  return (
+    <section className="stage-filter" aria-label="Stage filter">
+      <div className="rail-section-label">
+        <span>Stage filter</span>
+        <strong>{selectedStage === "all" ? "All" : STAGE_LABELS[selectedStage]}</strong>
+      </div>
+      <div className="stage-filter-track">
+        <button
+          type="button"
+          className={selectedStage === "all" ? "selected" : undefined}
+          onClick={() => onSelect("all")}
+          aria-pressed={selectedStage === "all"}
+        >
+          All
+        </button>
+        {STAGES.map((stage) => (
+          <button
+            type="button"
+            key={stage}
+            className={selectedStage === stage ? "selected" : undefined}
+            onClick={() => onSelect(stage)}
+            aria-pressed={selectedStage === stage}
+          >
+            {STAGE_LABELS[stage].replace(" / Spine", "")}
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function SelectedThesisMasthead({ thesis, selectedStage }: { thesis: Thesis; selectedStage: StageKey }) {
+  const activeStage = thesis.stageArtifacts.find((artifact) => artifact.stage === selectedStage);
+  const lockedCount = thesis.completedStages.length;
+  const thesisSignal = thesis.resumeContext.thesisSentence ?? thesis.resumeContext.contextSignal;
+
+  return (
+    <header className="thesis-masthead">
+      <div className="masthead-copy">
+        <span className="eyebrow">Selected thesis</span>
+        <h1>{thesis.title}</h1>
+        <p>{thesisSignal}</p>
+      </div>
+      <dl className="masthead-meta" aria-label="Selected thesis metadata">
+        <div>
+          <dt>Stage</dt>
+          <dd>{STAGE_LABELS[selectedStage]}</dd>
+        </div>
+        <div>
+          <dt>Artifact</dt>
+          <dd>{activeStage?.relativePath ?? "No artifact yet"}</dd>
+        </div>
+        <div>
+          <dt>Locked</dt>
+          <dd>{lockedCount}/{STAGES.length}</dd>
+        </div>
+      </dl>
+    </header>
   );
 }
 
