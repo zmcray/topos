@@ -3,6 +3,7 @@ use std::sync::Mutex;
 pub mod commands;
 pub mod decision_log;
 pub mod draft_writer;
+pub mod paper_scaffold;
 pub mod scanner;
 pub mod settings;
 pub mod types;
@@ -17,6 +18,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::choose_workspace,
             commands::scan_workspace,
+            commands::create_paper,
             commands::save_draft,
             commands::save_stage_artifact,
             commands::append_decision,

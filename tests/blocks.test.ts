@@ -148,7 +148,7 @@ describe("block workspace", () => {
 
     expect(moved.stage).toBe("proof");
     expect(moved.source.kind).toBe("manual");
-    expect(write.relativePath).toBe("operator/proof-dossier.md");
+    expect(write.relativePath).toBe("operator/proof.md");
     expect(write.content).toContain("<!-- topos:block");
     expect(write.content).toContain('role="evidence"');
     expect(write.content).toContain('spine-slot="proof-burden"');

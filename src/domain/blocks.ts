@@ -35,14 +35,16 @@ export type BlockConfidence = "high" | "medium" | "low";
 export type BlockDiagnosticSeverity = "info" | "warning";
 export type SpineSlotStatus = "filled" | "missing" | "weak";
 
-export const BLOCK_EDIT_STAGES = ["capture", "premise", "beats", "proof", "draft"] as const;
+export const BLOCK_EDIT_STAGES = ["capture", "premise", "spine", "proof", "beats", "research", "draft"] as const;
 export type BlockEditStage = (typeof BLOCK_EDIT_STAGES)[number];
 
 export const STAGE_CANONICAL_FILES: Record<BlockEditStage, string> = {
   capture: "capture.md",
-  premise: "spine.md",
+  premise: "premise.md",
+  spine: "spine.md",
+  proof: "proof.md",
   beats: "beats.md",
-  proof: "proof-dossier.md",
+  research: "research.md",
   draft: "draft.md"
 };
 
@@ -180,7 +182,6 @@ interface CanonicalBlockMetadata {
 
 const STAGE_HEADING_TEXT = new Set<string>([
   ...Object.values(STAGE_LABELS).map((label) => label.toLowerCase()),
-  ...Object.values(STAGE_LABELS).map((label) => label.replace(" / Spine", "").toLowerCase()),
   "capture",
   "premise",
   "spine",
@@ -311,9 +312,12 @@ export function defaultRoleForStage(stage: BlockEditStage): ArgumentRole {
   switch (stage) {
     case "premise":
       return "thesis";
+    case "spine":
+      return "reason";
     case "beats":
       return "reason";
     case "proof":
+    case "research":
       return "evidence";
     case "draft":
       return "draft-prose";
@@ -540,9 +544,11 @@ function fallbackRoleForStage(stage: StageKey): ArgumentRole {
   switch (stage) {
     case "premise":
       return "thesis";
+    case "spine":
     case "beats":
       return "reason";
     case "proof":
+    case "research":
       return "evidence";
     case "draft":
       return "draft-prose";
@@ -585,7 +591,7 @@ function slotForRole(
 }
 
 function serializeStageBlocks(thesis: Thesis, stage: BlockEditStage, blocks: StageBlock[]): string {
-  const title = stage === "premise" ? thesis.title : STAGE_LABELS[stage].replace(" / Spine", "");
+  const title = stage === "premise" ? thesis.title : STAGE_LABELS[stage];
   const lines = [`# ${title}`, "", `<!-- topos:stage="${stage}" -->`, ""];
   const ordered = [...blocks].sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
 

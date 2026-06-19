@@ -167,11 +167,13 @@ function summarizeRoles(blocks: StageBlock[]): string {
 
 function inferMoveStage(message: string, block: StageBlock): BlockEditStage {
   const normalized = message.toLowerCase();
+  if (/research|red.team|red-team/.test(normalized)) return "research";
   if (/proof|evidence|receipt|source/.test(normalized)) return "proof";
   if (/beat|outline|sequence/.test(normalized)) return "beats";
-  if (/premise|spine|thesis/.test(normalized)) return "premise";
+  if (/spine|argument/.test(normalized)) return "spine";
+  if (/premise|thesis/.test(normalized)) return "premise";
   if (/draft|prose/.test(normalized)) return "draft";
-  if (block.stage === "capture") return "beats";
+  if (block.stage === "capture") return "spine";
   return "proof";
 }
 

@@ -22,7 +22,8 @@ describe("parseWorkspaceInventory", () => {
     const parsed = parseWorkspaceInventory(
       baseInventory([
         file("alpha/capture.md", "# Alpha\n\nRaw notes."),
-        file("alpha/spine.md", "# Alpha\n\n## Thesis Sentence\n\nAlpha wins because the operating system is better."),
+        file("alpha/premise.md", "# Alpha\n\n## Thesis Line\n\nAlpha wins because the operating system is better."),
+        file("alpha/spine.md", "# Spine\n\n## Argument Spine\n\nAlpha wins because it sequences the argument."),
         file("alpha/beat-lock.md", "# Beats\n\n- First beat\n- Second beat"),
         file("beta/proof-dossier.md", "# Proof\n\n## Evidence\n\nBeta has receipts.")
       ])
@@ -31,7 +32,7 @@ describe("parseWorkspaceInventory", () => {
     expect(parsed.theses).toHaveLength(2);
     const alpha = parsed.theses.find((thesis) => thesis.id === "alpha");
     expect(alpha?.title).toBe("Alpha");
-    expect(alpha?.completedStages).toEqual(["capture", "premise", "beats"]);
+    expect(alpha?.completedStages).toEqual(["capture", "premise", "spine", "beats"]);
     expect(alpha?.currentStage).toBe("proof");
     expect(alpha?.resumeContext.thesisSentence).toContain("Alpha wins");
     expect(alpha?.resumeContext.lockedBeats).toEqual(["First beat", "Second beat"]);
@@ -77,16 +78,60 @@ describe("parseWorkspaceInventory", () => {
       baseInventory([
         file("done/capture.md", "# Done"),
         file("done/premise.md", "# Done"),
+        file("done/spine.md", "# Done"),
         file("done/beats.md", "# Done"),
         file("done/proof.md", "# Done"),
+        file("done/research.md", "# Done"),
         file("done/draft.md", "# Done"),
         file("done/eval.md", "# Done"),
-        file("done/final.md", "# Done")
+        file("done/sign-off.md", "# Done")
       ])
     );
 
     expect(parsed.theses[0].currentStage).toBe("signed-off");
-    expect(parsed.theses[0].completedStages).toHaveLength(7);
+    expect(parsed.theses[0].completedStages).toHaveLength(9);
+  });
+
+  it("keeps scaffolded stage files open until user content is added", () => {
+    const scaffold = [
+      "# AI Optimist",
+      "",
+      "<!-- topos: scaffold -->",
+      "<!-- topos: instructions:start -->",
+      "## Capture Instructions",
+      "",
+      "Drop raw notes here.",
+      "<!-- topos: instructions:end -->",
+      "",
+      "## Working Area",
+      "",
+      "<!-- Add raw notes here. -->"
+    ].join("\n");
+    const parsed = parseWorkspaceInventory(baseInventory([file("AI Optimist/capture.md", scaffold)]));
+
+    const thesis = parsed.theses[0];
+    const capture = thesis.stageArtifacts.find((artifact) => artifact.stage === "capture");
+    expect(thesis.title).toBe("AI Optimist");
+    expect(capture?.relativePath).toBe("AI Optimist/capture.md");
+    expect(capture?.exists).toBe(false);
+    expect(capture?.scaffold).toBe(true);
+    expect(thesis.completedStages).toEqual([]);
+    expect(thesis.currentStage).toBe("capture");
+  });
+
+  it("does not treat copied factory guide files as completed paper stages", () => {
+    const parsed = parseWorkspaceInventory(
+      baseInventory([
+        file("AI Optimist/README.md", "# The Thesis Factory\n\nCopy PAPER_TEMPLATE/ to make a paper."),
+        file("AI Optimist/FACTORY-LEARNINGS.md", "# Factory Learnings\n\nOld process notes.")
+      ])
+    );
+
+    const thesis = parsed.theses[0];
+    expect(thesis.title).toBe("AI Optimist");
+    expect(thesis.completedStages).toEqual([]);
+    expect(thesis.currentStage).toBe("capture");
+    expect(thesis.intakeArtifacts).toHaveLength(2);
   });
 
   it("handles empty workspaces without crashing", () => {

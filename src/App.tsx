@@ -259,6 +259,29 @@ export function App({ commands = tauriCommands }: AppProps) {
     }
   }
 
+  async function createPaper() {
+    const workingTitle = window.prompt("Working title");
+    if (!workingTitle?.trim()) return;
+
+    setIsLoading(true);
+    setError(undefined);
+    try {
+      const nextInventory = await commands.createPaper(workingTitle.trim());
+      const nextWorkspace = parseWorkspaceInventory(nextInventory);
+      const createdThesis = findCreatedThesis(nextWorkspace, workingTitle);
+      setInventory(nextInventory);
+      setSelectedThesisId(createdThesis?.id);
+      setSelectedStage("capture");
+      if (createdThesis) {
+        setAppState(await commands.saveSelection(createdThesis.id, "capture"));
+      }
+    } catch (caught) {
+      setError(normalizeError(caught));
+    } finally {
+      setIsLoading(false);
+    }
+  }
+
   async function clearWorkspace() {
     setIsLoading(true);
     setError(undefined);
@@ -557,6 +580,10 @@ export function App({ commands = tauriCommands }: AppProps) {
                 <FolderOpen size={16} />
                 Workspace
               </button>
+              <button type="button" onClick={createPaper} title="Create new paper" disabled={isLoading}>
+                <Plus size={16} />
+                New
+              </button>
               <button
                 type="button"
                 className="icon-button"
@@ -746,7 +773,7 @@ function StageFilter({
             onClick={() => onSelect(stage)}
             aria-pressed={selectedStage === stage}
           >
-            {STAGE_LABELS[stage].replace(" / Spine", "")}
+            {STAGE_LABELS[stage]}
           </button>
         ))}
       </div>
@@ -835,6 +862,10 @@ function StageStateIcon({
     );
   }
 
+  if (artifact.scaffold) {
+    return <span className={isActive ? "stage-state active" : "stage-state scaffold"} aria-label={isActive ? "Active scaffold" : "Scaffold"} />;
+  }
+
   return <span className={isActive ? "stage-state active" : "stage-state open"} aria-label={isActive ? "Active" : "Open"} />;
 }
 
@@ -890,9 +921,12 @@ function StageChatPanel({
           )}
         </div>
 
-        {activeStage?.exists ? (
+        {activeStage?.relativePath ? (
           <div className="artifact-plane">
-            <span className="eyebrow">{activeStage.relativePath}</span>
+            <span className="eyebrow">
+              {activeStage.relativePath}
+              {activeStage.scaffold ? " · scaffold" : ""}
+            </span>
             <pre>{activeStage.content}</pre>
           </div>
         ) : (
@@ -1016,7 +1050,7 @@ function LockLedger({
   selectedStage: StageKey;
 }) {
   const items = buildLockLedgerItems(thesis, activeStage, selectedStage);
-  const title = selectedStage === "premise" ? "Spine locks" : "Beat locks";
+  const title = selectedStage === "spine" ? "Spine locks" : "Beat locks";
 
   return (
     <aside className="lock-ledger" aria-label="Locked context">
@@ -1025,7 +1059,7 @@ function LockLedger({
         <h2>{title}</h2>
       </div>
       <p className="lock-ledger-note">
-        {selectedStage === "premise"
+        {selectedStage === "spine"
           ? "Track the thesis and spine points that later stages must preserve."
           : "Track the argument beats that drafting and proof should not drift from."}
       </p>
@@ -1843,7 +1877,7 @@ interface LockLedgerItem {
 }
 
 function isLockingStage(stage: StageKey): boolean {
-  return stage === "premise" || stage === "beats";
+  return stage === "spine" || stage === "beats";
 }
 
 function buildLockLedgerItems(
@@ -1853,15 +1887,16 @@ function buildLockLedgerItems(
 ): LockLedgerItem[] {
   const items: LockLedgerItem[] = [];
 
-  if (selectedStage === "premise") {
+  if (selectedStage === "spine") {
+    const completedActiveStage = activeStage?.exists ? activeStage : undefined;
     addLockLedgerItem(items, "Thesis sentence", thesis.resumeContext.thesisSentence, true);
     addLockLedgerItem(items, "Argument spine", thesis.resumeContext.argumentSpine, true);
 
-    for (const section of extractArtifactSections(activeStage)) {
+    for (const section of extractArtifactSections(completedActiveStage)) {
       addLockLedgerItem(items, section.label, section.body, Boolean(activeStage?.exists));
     }
 
-    for (const line of extractCandidateLines(activeStage?.content)) {
+    for (const line of extractCandidateLines(completedActiveStage?.content)) {
       addLockLedgerItem(items, `Spine point ${items.length + 1}`, line, Boolean(activeStage?.exists));
     }
 
@@ -1885,6 +1920,18 @@ function buildLockLedgerItems(
   }
 
   return items.slice(0, 5);
+}
+
+function findCreatedThesis(workspace: ParsedWorkspace, workingTitle: string): Thesis | undefined {
+  const normalizedTitle = normalizeTitleMatch(workingTitle);
+  return workspace.theses.find((thesis) => {
+    const folderLeaf = thesis.folder.split("/").at(-1) ?? thesis.folder;
+    return normalizeTitleMatch(thesis.title) === normalizedTitle || normalizeTitleMatch(folderLeaf) === normalizedTitle;
+  });
+}
+
+function normalizeTitleMatch(value: string): string {
+  return value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 }
 
 function addLockLedgerItem(items: LockLedgerItem[], label: string, value: string | undefined, locked: boolean) {

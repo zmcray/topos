@@ -52,32 +52,48 @@ const STAGE_DEFINITIONS: Record<StageKey, CiceroStageDefinition> = {
   premise: {
     stage: "premise",
     stageLabel: STAGE_LABELS.premise,
-    mission: "Turn raw capture into a thesis sentence and argument spine that can carry the paper.",
+    mission: "Turn raw capture into a one-paragraph premise and a one-sentence thesis line.",
     requiredStages: ["capture", "premise"],
-    promptFocus: ["State the thesis plainly", "Pressure-test the because chain", "Name what the paper is not arguing"],
+    promptFocus: ["State the premise plainly", "Distill one thesis line", "Name what the paper is not arguing"],
+    wrapperHook: "Topos premise helper"
+  },
+  spine: {
+    stage: "spine",
+    stageLabel: STAGE_LABELS.spine,
+    mission: "Create the spine of the argument before beats, proof, or prose harden around it.",
+    requiredStages: ["premise", "spine"],
+    promptFocus: ["Pressure-test the because chain", "Separate necessary moves from examples", "Name the weakest transition"],
     wrapperHook: "Caspian spine helper"
+  },
+  proof: {
+    stage: "proof",
+    stageLabel: STAGE_LABELS.proof,
+    mission: "Map the research burden, external research folder, and source template before beat-level expansion.",
+    requiredStages: ["premise", "spine", "proof"],
+    promptFocus: ["Tie evidence to spine points", "Mark unsupported claims", "Preserve source metadata"],
+    wrapperHook: "Topos proof-dossier helper"
   },
   beats: {
     stage: "beats",
     stageLabel: STAGE_LABELS.beats,
     mission: "Convert the spine into locked beats that later drafting must preserve.",
-    requiredStages: ["premise", "beats"],
+    requiredStages: ["premise", "spine", "proof", "beats"],
     promptFocus: ["Sequence the argument", "Keep each beat necessary", "Expose missing transitions"],
     wrapperHook: "Luce beat-lock wrapper"
   },
-  proof: {
-    stage: "proof",
-    stageLabel: STAGE_LABELS.proof,
-    mission: "Build the proof dossier around the spine and locked beats.",
-    requiredStages: ["premise", "beats", "proof"],
-    promptFocus: ["Tie evidence to beats", "Mark unsupported claims", "Separate proof from color"],
-    wrapperHook: "Topos proof-dossier helper"
+  research: {
+    stage: "research",
+    stageLabel: STAGE_LABELS.research,
+    mission: "Use the locked beats to request additional research and red-team the argument with sourced outputs.",
+    requiredStages: ["premise", "spine", "proof", "beats", "research"],
+    promptFocus: ["Research against each beat", "Red-team the strongest objections", "Ensure sourcing survives into drafting"],
+    wrapperHook: "Topos research prompt helper"
   },
   draft: {
     stage: "draft",
     stageLabel: STAGE_LABELS.draft,
     mission: "Draft in Zack's voice from the locked beats and proof without inventing missing context.",
-    requiredStages: ["premise", "beats", "proof", "draft"],
+    requiredStages: ["premise", "spine", "proof", "beats", "research", "draft"],
     promptFocus: ["Preserve the spine", "Use proof only where it earns its place", "Avoid generic AI cadence"],
     wrapperHook: "Luce drafting wrapper"
   },
@@ -85,7 +101,7 @@ const STAGE_DEFINITIONS: Record<StageKey, CiceroStageDefinition> = {
     stage: "eval",
     stageLabel: STAGE_LABELS.eval,
     mission: "Grade the draft against the rubric and name the next repair.",
-    requiredStages: ["premise", "beats", "proof", "draft", "eval"],
+    requiredStages: ["premise", "spine", "proof", "beats", "research", "draft", "eval"],
     promptFocus: ["Judge mechanism", "Find unsupported jumps", "Return concrete repair work"],
     wrapperHook: "thesis-eval wrapper"
   },
@@ -101,9 +117,11 @@ const STAGE_DEFINITIONS: Record<StageKey, CiceroStageDefinition> = {
 
 const INPUT_REASONS: Record<StageKey, string> = {
   capture: "Raw source material for the argument.",
-  premise: "The thesis sentence and spine Cicero must preserve.",
+  premise: "The premise paragraph and thesis line Cicero must preserve.",
+  spine: "The argument spine that later stages should not drift from.",
+  proof: "The proof plan and evidence Cicero can cite without inventing support.",
   beats: "The locked sequence that later stages should not drift from.",
-  proof: "The evidence Cicero can cite without inventing support.",
+  research: "The sourced research and red-team material that pressure-tests the beats.",
   draft: "The prose under active revision or evaluation.",
   eval: "The rubric result and repair list.",
   "signed-off": "The final locked artifact."
@@ -163,7 +181,7 @@ function buildContextInput(
     reason: INPUT_REASONS[stage],
     relativePath: artifact?.relativePath,
     title: artifact?.title,
-    excerpt: artifact?.content ? compactExcerpt(artifact.content) : undefined
+    excerpt: artifact?.exists && artifact.content ? compactExcerpt(artifact.content) : undefined
   };
 }
 
@@ -180,13 +198,17 @@ function buildNextMoves(definition: CiceroStageDefinition, missingInputs: Cicero
     case "capture":
       return ["Sort the raw notes into live claims, evidence, and unresolved questions."];
     case "premise":
-      return ["Pressure-test the thesis sentence and tighten the because chain."];
+      return ["Distill the premise into one paragraph and one thesis line."];
+    case "spine":
+      return ["Pressure-test the thesis line and tighten the because chain."];
+    case "proof":
+      return ["Attach evidence needs to each spine point and write the external research prompt."];
     case "beats":
       return ["Turn the spine into necessary beats and mark any weak transition."];
-    case "proof":
-      return ["Attach evidence to each beat and mark claims that still need receipts."];
+    case "research":
+      return ["Red-team the locked beats and capture sourced additions or objections."];
     case "draft":
-      return ["Draft the next passage from the locked beats and proof without changing the spine."];
+      return ["Draft the next passage from the spine, locked beats, proof, and research without changing the argument."];
     case "eval":
       return ["Run the rubric against the draft and return the highest-leverage repair list."];
     case "signed-off":

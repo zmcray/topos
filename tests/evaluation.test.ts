@@ -10,9 +10,11 @@ describe("eval runner", () => {
     const workspace = inventory([
       file("RUBRIC.md", "# Binary Rubric\n\n- Preserve the thesis."),
       file("_Factory/RUBRIC-ARGUMENT.md", "# Argument Rubric\n\n- Mechanism and necessity."),
-      file("operator/spine.md", "# Operator\n\n## Thesis Sentence\n\nOperators win because cadence compounds judgment."),
-      file("operator/beats.md", "# Beats\n\n- Cadence compounds judgment\n- AI changes operating leverage"),
+      file("operator/premise.md", "# Operator\n\n## Thesis Line\n\nOperators win because cadence compounds judgment."),
+      file("operator/spine.md", "# Spine\n\n## Argument Spine\n\nCadence compounds judgment."),
       file("operator/proof-dossier.md", "# Proof\n\nEvidence shows operators improve handoffs with repeated decision cadence."),
+      file("operator/beats.md", "# Beats\n\n- Cadence compounds judgment\n- AI changes operating leverage"),
+      file("operator/research.md", "# Research\n\nRepeated decision cadence improves handoffs."),
       file(
         "operator/draft.md",
         "# Draft\n\nOperators win because cadence compounds judgment. AI changes operating leverage when repeated decisions improve handoffs."
@@ -50,9 +52,11 @@ describe("eval runner", () => {
 
   it("names missing locked beats as repair work", () => {
     const workspace = inventory([
-      file("operator/spine.md", "# Operator\n\n## Thesis Sentence\n\nOperators win because cadence compounds judgment."),
+      file("operator/premise.md", "# Operator\n\n## Thesis Line\n\nOperators win because cadence compounds judgment."),
+      file("operator/spine.md", "# Spine\n\n## Argument Spine\n\nCadence compounds judgment."),
       file("operator/beats.md", "# Beats\n\n- Cadence compounds judgment\n- AI changes operating leverage"),
       file("operator/proof-dossier.md", "# Proof\n\nEvidence shows the receipts."),
+      file("operator/research.md", "# Research\n\nThe missing beat still needs a draft connection."),
       file("operator/draft.md", "# Draft\n\nOperators win because cadence compounds judgment.")
     ]);
     const thesis = parseWorkspaceInventory(workspace).theses[0];
@@ -68,9 +72,11 @@ describe("eval runner", () => {
   it("uses the existing voice harness as a scored eval signal", () => {
     const workspace = inventory([
       file("00_Context/ai-tells.md", "# AI tells\n\n- Avoid \"seamless\"."),
-      file("operator/spine.md", "# Operator\n\n## Thesis Sentence\n\nOperators win because cadence compounds judgment."),
-      file("operator/beats.md", "# Beats\n\n- Cadence compounds judgment"),
+      file("operator/premise.md", "# Operator\n\n## Thesis Line\n\nOperators win because cadence compounds judgment."),
+      file("operator/spine.md", "# Spine\n\n## Argument Spine\n\nCadence compounds judgment."),
       file("operator/proof-dossier.md", "# Proof\n\nEvidence shows operators improve handoffs."),
+      file("operator/beats.md", "# Beats\n\n- Cadence compounds judgment"),
+      file("operator/research.md", "# Research\n\nRepeated handoffs are the source pattern."),
       file("operator/draft.md", "# Draft\n\nOperators win because cadence compounds judgment through a seamless workflow.")
     ]);
     const thesis = parseWorkspaceInventory(workspace).theses[0];
@@ -86,9 +92,11 @@ describe("eval runner", () => {
 
   it("treats missing voice rule files as neutral, not blocking", () => {
     const workspace = inventory([
-      file("operator/spine.md", "# Operator\n\n## Thesis Sentence\n\nOperators win because cadence compounds judgment."),
-      file("operator/beats.md", "# Beats\n\n- Cadence compounds judgment"),
+      file("operator/premise.md", "# Operator\n\n## Thesis Line\n\nOperators win because cadence compounds judgment."),
+      file("operator/spine.md", "# Spine\n\n## Argument Spine\n\nCadence compounds judgment."),
       file("operator/proof-dossier.md", "# Proof\n\nEvidence shows operators improve handoffs."),
+      file("operator/beats.md", "# Beats\n\n- Cadence compounds judgment"),
+      file("operator/research.md", "# Research\n\nRepeated handoffs are the source pattern."),
       file("operator/draft.md", "# Draft\n\nOperators win because cadence compounds judgment.")
     ]);
     const thesis = parseWorkspaceInventory(workspace).theses[0];

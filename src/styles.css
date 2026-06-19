@@ -185,7 +185,7 @@ summary:focus-visible,
 
 .toolbar {
   display: grid;
-  grid-template-columns: 1fr 36px 36px;
+  grid-template-columns: minmax(0, 1fr) 58px 36px 36px;
   gap: 6px;
   min-width: 0;
 }
@@ -209,6 +209,7 @@ summary:focus-visible,
   justify-content: center;
   gap: 6px;
   min-height: 36px;
+  min-width: 0;
   padding: 0 8px;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
@@ -594,7 +595,7 @@ summary:focus-visible,
 
 .board {
   display: grid;
-  grid-template-columns: repeat(7, minmax(150px, 1fr));
+  grid-template-columns: repeat(9, minmax(150px, 1fr));
   gap: 10px;
   overflow-x: auto;
   padding-bottom: 2px;
@@ -770,7 +771,7 @@ summary:focus-visible,
 
 .pipeline-track {
   display: grid;
-  grid-template-columns: repeat(7, minmax(118px, 1fr));
+  grid-template-columns: repeat(9, minmax(118px, 1fr));
   gap: 7px;
   min-width: 0;
   overflow-x: auto;
@@ -855,6 +856,11 @@ summary:focus-visible,
 
 .stage-state.open {
   border: 2px solid var(--accent);
+  background: transparent;
+}
+
+.stage-state.scaffold {
+  border: 2px dashed var(--moss);
   background: transparent;
 }
 
@@ -2190,7 +2196,7 @@ summary:focus-visible,
   }
 
   .board {
-    grid-template-columns: repeat(7, minmax(180px, 1fr));
+    grid-template-columns: repeat(9, minmax(180px, 1fr));
   }
 
   .chat-workbench {
@@ -2258,7 +2264,7 @@ summary:focus-visible,
   }
 
   .pipeline-track {
-    grid-template-columns: repeat(7, minmax(138px, 1fr));
+    grid-template-columns: repeat(9, minmax(138px, 1fr));
   }
 
   .text-plane {
