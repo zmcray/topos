@@ -12,7 +12,7 @@ A workspace that makes a portfolio of in-flight theses legible and resumable ove
 **Latest PRD:** [Topos Native Block Workspace](docs/strategy/2026-06-19-topos-native-block-workspace-prd.md) (v1, shipped 2026-06-19)
 **Linear Project:** https://linear.app/mcraygroup/project/topos-81f9d56f4dcc
 **Project Registry:** https://app.notion.com/p/382e3aa05a838185ac58c132ad7cf9e9
-**Stage:** M4 Native Block Workspace started; MCR-279 is in review in PR #7, MCR-280 block creation controls is next
+**Stage:** M4-M6 completion implemented on `zack/mcr-280-through-mcr-290`; package build and local app launch verified
 **Council mode:** Selective Expansion
 
 ## Naming
@@ -52,7 +52,9 @@ M2 Yours implemented and in review: MCR-268 through MCR-271 are linked to PRs #2
 
 M3 Rigor started with MCR-272 Eval runner: deterministic local ship gate, 100-point depth lens, rubric-source detection, and repair guidance are implemented and locally verified. MCR-273 Dirty-flag propagation remains next in the M3 stack.
 
-M4-M6 expansion shipped in PRD v1 and then sharpened around the argument spine: Native Block Workspace before full Cicero write powers, then local packaging for daily dogfooding. MCR-279 Native stage block + argument-role model is implemented and in review in PR #7 with local verification green; MCR-280 Block creation controls is next.
+M4-M6 expansion shipped in PRD v1 and then sharpened around the argument spine: Native Block Workspace before full Cicero write powers, then local packaging for daily dogfooding. MCR-279 Native stage block + argument-role model is Done. MCR-280 through MCR-290 are implemented on `zack/mcr-280-through-mcr-290`: editable stage blocks, canonical markdown persistence, import intake, provenance/decision trail, local Cicero provider settings, streaming local Cicero proposals with approval-gated writes, and Tauri `.app` packaging.
+
+Local app package command: `npm run tauri -- build`. Latest verified bundle: `src-tauri/target/release/bundle/macos/Topos.app`.
 
 ## Build Log
 
@@ -73,3 +75,4 @@ M4-M6 expansion shipped in PRD v1 and then sharpened around the argument spine: 
 | 2026-06-19 | Topos Native Block Workspace PRD shipped: M4-M6 issues MCR-279 through MCR-290 created, then real Linear milestones were attached. First build issue: MCR-279. |
 | 2026-06-19 | MCR-279 Native stage block + argument-role model build started on `zack/mcr-279-native-stage-block-argument-role-model`; CEO and engineering plan reviews cleared in `docs/plans/plan-2026-06-19-native-stage-block-argument-role-model.md`; baseline passed (`npm test`, `npm run typecheck`, `npm run build`, `cargo test --manifest-path src-tauri/Cargo.toml`). |
 | 2026-06-19 | MCR-279 Native stage block + argument-role model implemented and verified; PR #7 opened against `main`; plan archived at `docs/plans/archive/plan-2026-06-19-native-stage-block-argument-role-model.md`. |
+| 2026-06-19 | MCR-280 through MCR-290 implemented on `zack/mcr-280-through-mcr-290`; verification passed (`npm test`, `npm run typecheck`, `npm run build`, `cargo test --manifest-path src-tauri/Cargo.toml`, `npm run tauri -- build`); packaged app launched from `src-tauri/target/release/bundle/macos/Topos.app`; dogfood checkpoint recorded at `docs/checkpoints/2026-06-19-m4-m6-dogfood-pass.md`. |

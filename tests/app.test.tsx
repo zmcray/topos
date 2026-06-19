@@ -350,6 +350,104 @@ describe("App", () => {
     expect(within(panel).getAllByText("evidence").length).toBeGreaterThan(0);
   });
 
+  it("creates and saves stage blocks through the command boundary", async () => {
+    const initial = inventoryWithFiles([file("workspace-thesis/capture.md", "# Capture\n\nExisting note.", 42)]);
+    const saved = inventoryWithFiles([
+      file("workspace-thesis/capture.md", "# Capture\n\nExisting note.\n\n## Context\n\nNew block.", 43),
+      file("workspace-thesis/DECISIONS.md", "# Decisions\n\n- Decision: Updated block workspace.")
+    ]);
+    const fakeCommands = commands({
+      loadAppState: vi.fn().mockResolvedValue({
+        workspacePath: "/tmp/topos",
+        lastThesisId: "workspace-thesis",
+        lastStage: "capture"
+      }),
+      scanWorkspace: vi.fn().mockResolvedValue(initial),
+      saveStageArtifact: vi.fn().mockResolvedValue(saved),
+      appendDecision: vi.fn().mockResolvedValue(saved)
+    });
+
+    render(<App commands={fakeCommands} />);
+
+    const panel = await screen.findByRole("complementary", { name: "Block workspace" });
+    fireEvent.change(within(panel).getByLabelText("Block content"), {
+      target: { value: "New block that starts inside Topos." }
+    });
+    fireEvent.click(within(panel).getByRole("button", { name: "Add block" }));
+
+    expect(within(panel).getByText("Unsaved blocks")).toBeInTheDocument();
+    fireEvent.click(within(panel).getByRole("button", { name: "Save blocks" }));
+
+    await waitFor(() =>
+      expect(fakeCommands.saveStageArtifact).toHaveBeenCalledWith(
+        "workspace-thesis",
+        "workspace-thesis/capture.md",
+        42,
+        expect.stringContaining("New block that starts inside Topos.")
+      )
+    );
+    expect(fakeCommands.appendDecision).toHaveBeenCalledWith(
+      "workspace-thesis",
+      "blocks",
+      "Updated block workspace.",
+      "Stage-native block changes were approved inside Topos."
+    );
+  });
+
+  it("configures Cicero locally, streams stage context, and persists accepted proposals", async () => {
+    const initial = inventoryWithFiles([
+      file("workspace-thesis/capture.md", "# Capture\n\nA loose thought about operating cadence.", 42),
+      file("workspace-thesis/spine.md", "# Thesis\n\n## Thesis Sentence\n\nOperators win because cadence compounds judgment.", 43)
+    ]);
+    const saved = inventoryWithFiles([
+      file("workspace-thesis/capture.md", "# Capture\n\n## Reason\n\nA loose thought about operating cadence.", 44),
+      file("workspace-thesis/DECISIONS.md", "# Decisions\n\n- Decision: Accepted Cicero proposal.")
+    ]);
+    const fakeCommands = commands({
+      loadAppState: vi.fn().mockResolvedValue({
+        workspacePath: "/tmp/topos",
+        lastThesisId: "workspace-thesis",
+        lastStage: "capture"
+      }),
+      scanWorkspace: vi.fn().mockResolvedValue(initial),
+      saveAgentSettings: vi.fn().mockResolvedValue({
+        workspacePath: "/tmp/topos",
+        lastThesisId: "workspace-thesis",
+        lastStage: "capture",
+        ciceroProvider: "openai",
+        ciceroModel: "gpt-4.1-mini",
+        ciceroApiKey: "sk-local-test"
+      }),
+      saveStageArtifact: vi.fn().mockResolvedValue(saved),
+      appendDecision: vi.fn().mockResolvedValue(saved)
+    });
+
+    render(<App commands={fakeCommands} />);
+
+    expect(await screen.findByText("Provider missing")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Provider"), { target: { value: "openai" } });
+    fireEvent.change(screen.getByLabelText("API key"), { target: { value: "sk-local-test" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save provider" }));
+
+    await waitFor(() => expect(fakeCommands.saveAgentSettings).toHaveBeenCalledWith("openai", "gpt-4.1-mini", "sk-local-test"));
+    fireEvent.change(screen.getByLabelText("Message Cicero"), { target: { value: "Promote this into proof." } });
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+
+    expect(await screen.findByText(/Cicero is working the Capture stage/)).toBeInTheDocument();
+    const proposalPanel = await screen.findByRole("region", { name: "Review proposals" });
+    const acceptButton = within(proposalPanel).getAllByRole("button", { name: "Accept proposal" })[0];
+    await waitFor(() => expect(acceptButton).not.toBeDisabled());
+    fireEvent.click(acceptButton);
+
+    await waitFor(() => expect(fakeCommands.saveStageArtifact).toHaveBeenCalled());
+    expect(fakeCommands.appendDecision).toHaveBeenCalledWith(
+      "workspace-thesis",
+      "blocks",
+      expect.stringContaining("Accepted Cicero proposal"),
+      expect.any(String)
+    );
+  });
+
   it("surfaces low-confidence block diagnostics without replacing the stage workbench", async () => {
     const fakeCommands = commands({
       loadAppState: vi.fn().mockResolvedValue({
@@ -403,9 +501,11 @@ function commands(overrides: Partial<ToposCommands> = {}): ToposCommands {
     chooseWorkspace: vi.fn().mockRejectedValue(new Error("not configured")),
     scanWorkspace: vi.fn().mockRejectedValue(new Error("not configured")),
     saveDraft: vi.fn().mockRejectedValue(new Error("not configured")),
+    saveStageArtifact: vi.fn().mockRejectedValue(new Error("not configured")),
     appendDecision: vi.fn().mockRejectedValue(new Error("not configured")),
     loadAppState: vi.fn().mockResolvedValue({}),
     saveSelection: vi.fn().mockResolvedValue({}),
+    saveAgentSettings: vi.fn().mockResolvedValue({}),
     clearWorkspace: vi.fn().mockResolvedValue({}),
     ...overrides
   };

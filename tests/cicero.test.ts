@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
+import { buildBlockWorkspace } from "../src/domain/blocks";
 import { buildCiceroStageContext, getCiceroStageDefinition } from "../src/domain/cicero";
+import {
+  applyCiceroActionProposal,
+  buildCiceroChatTurn,
+  buildCiceroProviderState,
+  buildStructuredActionProposals
+} from "../src/domain/cicero-live";
 import type { WorkspaceInventory } from "../src/domain/scan";
 import { STAGES, parseWorkspaceInventory } from "../src/domain/topos";
 
@@ -92,6 +99,80 @@ describe("Cicero stage context", () => {
     expect(beats.nextMoves).not.toEqual(draft.nextMoves);
     expect(draft.nextMoves).not.toEqual(evalStage.nextMoves);
     expect(evalStage.wrapperHook).toContain("thesis-eval");
+  });
+
+  it("blocks live Cicero until a local provider and key are configured", () => {
+    expect(buildCiceroProviderState({}).status).toBe("blocked");
+    expect(
+      buildCiceroProviderState({
+        ciceroProvider: "openai",
+        ciceroApiKey: "sk-local-test",
+        ciceroModel: "gpt-4.1-mini"
+      })
+    ).toEqual({
+      status: "configured",
+      provider: "openai",
+      model: "gpt-4.1-mini",
+      message: "Openai ready for local Cicero."
+    });
+  });
+
+  it("builds structured proposals and only mutates blocks after approval", () => {
+    const thesis = parseWorkspaceInventory(
+      baseInventory([
+        file("operator/capture.md", "# Capture\n\nA loose thought about operating cadence."),
+        file("operator/spine.md", "# Operator\n\n## Thesis Sentence\n\nOperators win because they compound judgment."),
+        file("operator/beats.md", "# Beats\n\n- First beat")
+      ])
+    ).theses[0];
+    const workspace = buildBlockWorkspace(thesis);
+    const context = buildCiceroStageContext(thesis, "capture");
+    const [sourceBlock] = workspace.blocks;
+    const proposals = buildStructuredActionProposals({
+      thesis,
+      workspace,
+      context,
+      selectedBlockId: sourceBlock.id,
+      message: "Promote this into proof and spine work."
+    });
+
+    expect(proposals.map((proposal) => proposal.kind)).toEqual(["set-role", "move-stage", "link-spine"]);
+    expect(proposals.every((proposal) => proposal.reviewRequired)).toBe(true);
+
+    const rejected = workspace.blocks;
+    expect(rejected.find((block) => block.id === sourceBlock.id)?.stage).toBe("capture");
+
+    const accepted = applyCiceroActionProposal(workspace.blocks, proposals[1]);
+    expect(accepted.find((block) => block.id === sourceBlock.id)).toEqual(
+      expect.objectContaining({
+        stage: "proof",
+        argumentRole: "evidence",
+        status: "working"
+      })
+    );
+  });
+
+  it("builds a stage-context chat turn that references roles and missing spine slots", () => {
+    const thesis = parseWorkspaceInventory(
+      baseInventory([
+        file("operator/spine.md", "# Operator\n\n## Thesis Sentence\n\nOperators win because they compound judgment."),
+        file("operator/beats.md", "# Beats\n\n- First beat")
+      ])
+    ).theses[0];
+    const workspace = buildBlockWorkspace(thesis);
+    const context = buildCiceroStageContext(thesis, "beats");
+    const turn = buildCiceroChatTurn({
+      thesis,
+      workspace,
+      context,
+      selectedBlockId: workspace.blocks[0]?.id,
+      message: "What should I fix next?"
+    });
+
+    expect(turn.text).toContain("Beats");
+    expect(turn.text).toContain("roles");
+    expect(turn.text).toContain("Next missing spine slot");
+    expect(turn.proposals.length).toBeGreaterThanOrEqual(3);
   });
 });
 

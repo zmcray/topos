@@ -3,7 +3,10 @@ import { describe, expect, it } from "vitest";
 import {
   ARGUMENT_ROLES,
   SPINE_SLOT_KEYS,
+  buildCanonicalStageWrites,
   buildBlockWorkspace,
+  createStageBlock,
+  updateStageBlockAssignment,
   type ArgumentRole
 } from "../src/domain/blocks";
 import type { WorkspaceInventory } from "../src/domain/scan";
@@ -122,6 +125,73 @@ describe("block workspace", () => {
 
     expect(buildBlockWorkspace(thesis).blocks.map((block) => block.id)).toEqual(
       buildBlockWorkspace(thesis).blocks.map((block) => block.id)
+    );
+  });
+
+  it("creates, reassigns, and round-trips canonical stage blocks through readable markdown", () => {
+    const thesis = parseWorkspaceInventory(
+      inventory([file("operator/spine.md", "# Operator\n\n## Thesis Sentence\n\nOperators win by compounding judgment.")])
+    ).theses[0];
+
+    const created = createStageBlock(thesis, {
+      stage: "beats",
+      argumentRole: "reason",
+      content: "AI-speed execution changes the operating leverage.",
+      now: "2026-06-19T12:00:00.000Z"
+    });
+    const moved = updateStageBlockAssignment(created, {
+      stage: "proof",
+      argumentRole: "evidence",
+      spineSlot: "proof-burden"
+    });
+    const [write] = buildCanonicalStageWrites(thesis, [moved]);
+
+    expect(moved.stage).toBe("proof");
+    expect(moved.source.kind).toBe("manual");
+    expect(write.relativePath).toBe("operator/proof-dossier.md");
+    expect(write.content).toContain("<!-- topos:block");
+    expect(write.content).toContain('role="evidence"');
+    expect(write.content).toContain('spine-slot="proof-burden"');
+
+    const roundTrippedThesis = parseWorkspaceInventory(inventory([file(write.relativePath, write.content)])).theses[0];
+    const workspace = buildBlockWorkspace(roundTrippedThesis);
+
+    expect(workspace.blocks).toEqual([
+      expect.objectContaining({
+        id: moved.id,
+        stage: "proof",
+        argumentRole: "evidence",
+        spineSlot: "proof-burden",
+        content: "AI-speed execution changes the operating leverage."
+      })
+    ]);
+  });
+
+  it("imports unmatched markdown as low-confidence capture intake with provenance", () => {
+    const thesis = parseWorkspaceInventory(
+      inventory([file("operator/source-note.md", "# Raw memo\n\nA fragment with no obvious stage or role.")])
+    ).theses[0];
+
+    const workspace = buildBlockWorkspace(thesis);
+
+    expect(thesis.intakeArtifacts).toHaveLength(1);
+    expect(workspace.blocks).toEqual([
+      expect.objectContaining({
+        stage: "capture",
+        argumentRole: "context",
+        confidence: "low",
+        source: expect.objectContaining({
+          relativePath: "operator/source-note.md",
+          headingPath: ["Raw memo"],
+          line: 1
+        })
+      })
+    ]);
+    expect(workspace.diagnostics[0]).toEqual(
+      expect.objectContaining({
+        severity: "warning",
+        sourcePath: "operator/source-note.md"
+      })
     );
   });
 });

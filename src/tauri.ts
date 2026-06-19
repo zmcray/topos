@@ -11,6 +11,12 @@ export interface ToposCommands {
     expectedModifiedAt: number | undefined,
     content: string
   ): Promise<WorkspaceInventory>;
+  saveStageArtifact(
+    thesisFolder: string,
+    relativePath: string,
+    expectedModifiedAt: number | undefined,
+    content: string
+  ): Promise<WorkspaceInventory>;
   appendDecision(
     thesisFolder: string,
     stage: string,
@@ -21,6 +27,7 @@ export interface ToposCommands {
   ): Promise<WorkspaceInventory>;
   loadAppState(): Promise<AppState>;
   saveSelection(thesisId?: string, stage?: string): Promise<AppState>;
+  saveAgentSettings(provider: string, model: string, apiKey: string): Promise<AppState>;
   clearWorkspace(): Promise<AppState>;
 }
 
@@ -45,6 +52,13 @@ export const tauriCommands: ToposCommands = {
       expectedModifiedAt,
       content
     }),
+  saveStageArtifact: (thesisFolder, relativePath, expectedModifiedAt, content) =>
+    invokeOrThrow<WorkspaceInventory>("save_stage_artifact", {
+      thesisFolder,
+      relativePath,
+      expectedModifiedAt,
+      content
+    }),
   appendDecision: (thesisFolder, stage, decision, why, original, replacement) =>
     invokeOrThrow<WorkspaceInventory>("append_decision", {
       thesisFolder,
@@ -61,6 +75,16 @@ export const tauriCommands: ToposCommands = {
   saveSelection: async (thesisId?: string, stage?: string) => {
     if (!isTauriRuntime()) return { lastThesisId: thesisId, lastStage: stage };
     return invoke<AppState>("save_selection", { thesisId, stage });
+  },
+  saveAgentSettings: async (provider: string, model: string, apiKey: string) => {
+    if (!isTauriRuntime()) {
+      return {
+        ciceroProvider: provider,
+        ciceroModel: model,
+        ciceroApiKey: apiKey
+      };
+    }
+    return invoke<AppState>("save_agent_settings", { provider, model, apiKey });
   },
   clearWorkspace: async () => {
     if (!isTauriRuntime()) return {};

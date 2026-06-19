@@ -35,6 +35,17 @@ export type BlockConfidence = "high" | "medium" | "low";
 export type BlockDiagnosticSeverity = "info" | "warning";
 export type SpineSlotStatus = "filled" | "missing" | "weak";
 
+export const BLOCK_EDIT_STAGES = ["capture", "premise", "beats", "proof", "draft"] as const;
+export type BlockEditStage = (typeof BLOCK_EDIT_STAGES)[number];
+
+export const STAGE_CANONICAL_FILES: Record<BlockEditStage, string> = {
+  capture: "capture.md",
+  premise: "spine.md",
+  beats: "beats.md",
+  proof: "proof-dossier.md",
+  draft: "draft.md"
+};
+
 export const ARGUMENT_ROLE_LABELS: Record<ArgumentRole, string> = {
   question: "question",
   context: "context",
@@ -63,11 +74,13 @@ export const SPINE_SLOT_LABELS: Record<SpineSlotKey, string> = {
 };
 
 export interface BlockSource {
-  kind: "stage-artifact";
+  kind: "stage-artifact" | "manual" | "import";
   artifactId?: string;
   relativePath?: string;
   heading?: string;
+  headingPath?: string[];
   line?: number;
+  lineEnd?: number;
 }
 
 export interface StageBlock {
@@ -123,10 +136,46 @@ export interface BlockWorkspace {
   diagnostics: BlockDiagnostic[];
 }
 
+export interface CreateStageBlockInput {
+  stage: BlockEditStage;
+  argumentRole?: ArgumentRole;
+  content: string;
+  spineSlot?: SpineSlotKey;
+  now?: string;
+}
+
+export interface UpdateStageBlockAssignmentInput {
+  stage?: BlockEditStage;
+  argumentRole?: ArgumentRole;
+  spineSlot?: SpineSlotKey;
+  content?: string;
+}
+
+export interface CanonicalStageWrite {
+  stage: BlockEditStage;
+  relativePath: string;
+  expectedModifiedAt?: number;
+  content: string;
+}
+
 interface Section {
   heading?: string;
+  headingPath?: string[];
   line?: number;
+  lineEnd?: number;
   content: string;
+  metadata?: CanonicalBlockMetadata;
+}
+
+interface CanonicalBlockMetadata {
+  id?: string;
+  role?: ArgumentRole;
+  stage?: BlockEditStage;
+  status?: BlockStatus;
+  confidence?: BlockConfidence;
+  spineSlot?: SpineSlotKey;
+  beatId?: string;
+  source?: string;
 }
 
 const STAGE_HEADING_TEXT = new Set<string>([
@@ -147,7 +196,7 @@ export function buildBlockWorkspace(thesis: Thesis): BlockWorkspace {
   const diagnostics: BlockDiagnostic[] = [];
   let order = 1;
 
-  for (const artifact of thesis.stageArtifacts) {
+  for (const artifact of [...thesis.stageArtifacts, ...(thesis.intakeArtifacts ?? [])]) {
     if (!artifact.exists) continue;
     if (!hasMeaningfulContent(artifact.content ?? "")) {
       diagnostics.push(emptyArtifactDiagnostic(thesis, artifact));
@@ -163,9 +212,114 @@ export function buildBlockWorkspace(thesis: Thesis): BlockWorkspace {
   return {
     thesisId: thesis.id,
     blocks,
-    spine: buildSpine(thesis.id, blocks),
+    spine: buildArgumentSpine(thesis.id, blocks),
     diagnostics
   };
+}
+
+export function buildBlockWorkspaceFromBlocks(
+  thesisId: string,
+  blocks: StageBlock[],
+  diagnostics: BlockDiagnostic[] = []
+): BlockWorkspace {
+  return {
+    thesisId,
+    blocks,
+    spine: buildArgumentSpine(thesisId, blocks),
+    diagnostics
+  };
+}
+
+export function createStageBlock(thesis: Thesis, input: CreateStageBlockInput): StageBlock {
+  const now = input.now ?? new Date().toISOString();
+  const role = input.argumentRole ?? defaultRoleForStage(input.stage);
+  const content = compactText(input.content);
+  if (!content) {
+    throw new Error("Block content is required.");
+  }
+
+  return {
+    id: `block-${slugify(thesis.id)}-${input.stage}-${role}-${slugify(`${content}-${now}`)}`,
+    thesisId: thesis.id,
+    stage: input.stage,
+    argumentRole: role,
+    content,
+    order: nextBlockOrder(thesis),
+    status: "working",
+    confidence: "high",
+    source: {
+      kind: "manual",
+      relativePath: canonicalRelativePath(thesis, input.stage)
+    },
+    createdAt: now,
+    updatedAt: now,
+    spineSlot: input.spineSlot ?? slotForRole(role, input.stage, "high")
+  };
+}
+
+export function updateStageBlockAssignment(
+  block: StageBlock,
+  input: UpdateStageBlockAssignmentInput
+): StageBlock {
+  const stage = input.stage ?? block.stage;
+  if (!isBlockEditStage(stage)) {
+    throw new Error(`Blocks cannot be assigned to ${stage}.`);
+  }
+
+  const argumentRole = input.argumentRole ?? block.argumentRole;
+  const content = compactText(input.content ?? block.content);
+  if (!content) {
+    throw new Error("Block content is required.");
+  }
+
+  return {
+    ...block,
+    stage,
+    argumentRole,
+    content,
+    status: "working",
+    source:
+      block.source.kind === "manual"
+        ? { ...block.source, relativePath: canonicalRelativePathForFolder(block.source.relativePath, stage) }
+        : block.source,
+    spineSlot: input.spineSlot ?? slotForRole(argumentRole, stage, block.confidence),
+    updatedAt: new Date().toISOString()
+  };
+}
+
+export function buildCanonicalStageWrites(thesis: Thesis, blocks: StageBlock[]): CanonicalStageWrite[] {
+  const byStage = new Map<BlockEditStage, StageBlock[]>();
+  for (const block of blocks) {
+    if (!isBlockEditStage(block.stage)) continue;
+    byStage.set(block.stage, [...(byStage.get(block.stage) ?? []), block]);
+  }
+
+  return Array.from(byStage.entries())
+    .sort(([a], [b]) => BLOCK_EDIT_STAGES.indexOf(a) - BLOCK_EDIT_STAGES.indexOf(b))
+    .map(([stage, stageBlocks]) => {
+      const artifact = thesis.stageArtifacts.find((candidate) => candidate.stage === stage);
+      return {
+        stage,
+        relativePath: artifact?.relativePath ?? canonicalRelativePath(thesis, stage),
+        expectedModifiedAt: artifact?.modifiedAt,
+        content: serializeStageBlocks(thesis, stage, stageBlocks)
+      };
+    });
+}
+
+export function defaultRoleForStage(stage: BlockEditStage): ArgumentRole {
+  switch (stage) {
+    case "premise":
+      return "thesis";
+    case "beats":
+      return "reason";
+    case "proof":
+      return "evidence";
+    case "draft":
+      return "draft-prose";
+    case "capture":
+      return "context";
+  }
 }
 
 function buildBlocksForArtifact(
@@ -213,17 +367,25 @@ function buildBlocksForArtifact(
   }
 
   for (const section of parseSections(artifact.content ?? "")) {
-    const role = roleFromHeading(section.heading, artifact.stage);
+    const role = section.metadata?.role ?? roleFromHeading(section.heading, artifact.stage);
     if (!role) continue;
+    const confidence = section.metadata?.confidence ?? (isIntakeArtifact(artifact) ? "low" : "high");
 
     const block = createBlock(thesis, artifact, {
+      id: section.metadata?.id,
       role,
       content: section.content,
       order,
-      confidence: "high",
+      confidence,
+      status: section.metadata?.status,
       heading: section.heading,
+      headingPath: section.headingPath,
       line: section.line,
-      spineSlot: slotForRole(role, artifact.stage, "high", section.heading)
+      lineEnd: section.lineEnd,
+      spineSlot: section.metadata?.spineSlot ?? slotForRole(role, artifact.stage, confidence, section.heading),
+      beatId: section.metadata?.beatId,
+      sourceKind: isIntakeArtifact(artifact) ? "import" : "stage-artifact",
+      sourcePath: section.metadata?.source
     });
     blocks.push(block);
     order += 1;
@@ -256,7 +418,10 @@ function fallbackBlock(
     order,
     confidence,
     heading: artifact.title,
-    spineSlot: slotForRole(role, artifact.stage, confidence, artifact.title)
+    headingPath: artifact.title ? [artifact.title] : undefined,
+    line: artifact.headings[0]?.line,
+    spineSlot: slotForRole(role, artifact.stage, confidence, artifact.title),
+    sourceKind: isIntakeArtifact(artifact) ? "import" : "stage-artifact"
   });
 
   return {
@@ -276,33 +441,41 @@ function createBlock(
   thesis: Thesis,
   artifact: StageArtifact,
   input: {
+    id?: string;
     role: ArgumentRole;
     content: string;
     order: number;
     confidence: BlockConfidence;
+    status?: BlockStatus;
     heading?: string;
+    headingPath?: string[];
     line?: number;
+    lineEnd?: number;
     spineSlot?: SpineSlotKey;
     beatId?: string;
+    sourceKind?: BlockSource["kind"];
+    sourcePath?: string;
   }
 ): StageBlock {
   const sourceKey = [artifact.relativePath ?? artifact.stage, input.heading, input.beatId, input.order].filter(Boolean).join(":");
 
   return {
-    id: `block-${slugify(thesis.id)}-${artifact.stage}-${input.role}-${slugify(sourceKey)}`,
+    id: input.id ?? `block-${slugify(thesis.id)}-${artifact.stage}-${input.role}-${slugify(sourceKey)}`,
     thesisId: thesis.id,
     stage: artifact.stage,
     argumentRole: input.role,
     content: compactText(input.content),
     order: input.order,
-    status: input.confidence === "low" ? "needs-review" : artifact.exists ? "locked" : "working",
+    status: input.status ?? (input.confidence === "low" ? "needs-review" : artifact.exists ? "locked" : "working"),
     confidence: input.confidence,
     source: {
-      kind: "stage-artifact",
+      kind: input.sourceKind ?? "stage-artifact",
       artifactId: artifact.fileId,
-      relativePath: artifact.relativePath,
+      relativePath: input.sourcePath ?? artifact.relativePath,
       heading: input.heading,
-      line: input.line
+      headingPath: input.headingPath ?? (input.heading ? [input.heading] : undefined),
+      line: input.line,
+      lineEnd: input.lineEnd
     },
     spineSlot: input.spineSlot,
     beatId: input.beatId,
@@ -310,7 +483,7 @@ function createBlock(
   };
 }
 
-function buildSpine(thesisId: string, blocks: StageBlock[]): ArgumentSpine {
+export function buildArgumentSpine(thesisId: string, blocks: StageBlock[]): ArgumentSpine {
   const slots = SPINE_SLOT_KEYS.map((key): SpineSlot => {
     const linked = blocks.filter((block) => block.spineSlot === key);
     const status: SpineSlotStatus = !linked.length
@@ -411,15 +584,117 @@ function slotForRole(
   }
 }
 
+function serializeStageBlocks(thesis: Thesis, stage: BlockEditStage, blocks: StageBlock[]): string {
+  const title = stage === "premise" ? thesis.title : STAGE_LABELS[stage].replace(" / Spine", "");
+  const lines = [`# ${title}`, "", `<!-- topos:stage="${stage}" -->`, ""];
+  const ordered = [...blocks].sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
+
+  if (!ordered.length) {
+    lines.push(`## ${STAGE_LABELS[stage]}`, "", "_No blocks yet._");
+    return `${lines.join("\n")}\n`;
+  }
+
+  for (const block of ordered) {
+    const heading = block.spineSlot ? SPINE_SLOT_LABELS[block.spineSlot] : ARGUMENT_ROLE_LABELS[block.argumentRole];
+    lines.push(`## ${capitalizeHeading(heading)}`);
+    lines.push(serializeBlockMetadata(block));
+    lines.push("");
+    lines.push(block.content);
+    lines.push("");
+  }
+
+  return `${lines.join("\n").replace(/\n{3,}/g, "\n\n").trim()}\n`;
+}
+
+function serializeBlockMetadata(block: StageBlock): string {
+  const attrs = [
+    ["id", block.id],
+    ["role", block.argumentRole],
+    ["stage", block.stage],
+    ["status", block.status],
+    ["confidence", block.confidence],
+    ["spine-slot", block.spineSlot],
+    ["beat-id", block.beatId],
+    ["source", block.source.relativePath]
+  ].filter((entry): entry is [string, string] => Boolean(entry[1]));
+
+  return `<!-- topos:block ${attrs.map(([key, value]) => `${key}="${escapeAttribute(value)}"`).join(" ")} -->`;
+}
+
+function nextBlockOrder(thesis: Thesis): number {
+  return buildBlockWorkspace(thesis).blocks.reduce((max, block) => Math.max(max, block.order), 0) + 1;
+}
+
+function canonicalRelativePath(thesis: Thesis, stage: BlockEditStage): string {
+  return `${thesis.folder}/${STAGE_CANONICAL_FILES[stage]}`;
+}
+
+function canonicalRelativePathForFolder(relativePath: string | undefined, stage: BlockEditStage): string | undefined {
+  if (!relativePath) return undefined;
+  const parts = relativePath.split("/");
+  if (parts.length <= 1) return STAGE_CANONICAL_FILES[stage];
+  return `${parts.slice(0, -1).join("/")}/${STAGE_CANONICAL_FILES[stage]}`;
+}
+
+function isIntakeArtifact(artifact: StageArtifact): boolean {
+  return artifact.label === "Unsorted intake";
+}
+
+function isBlockEditStage(value: string): value is BlockEditStage {
+  return (BLOCK_EDIT_STAGES as readonly string[]).includes(value);
+}
+
+function isArgumentRole(value: string): value is ArgumentRole {
+  return (ARGUMENT_ROLES as readonly string[]).includes(value);
+}
+
+function isSpineSlotKey(value: string): value is SpineSlotKey {
+  return (SPINE_SLOT_KEYS as readonly string[]).includes(value);
+}
+
+function isBlockStatus(value: string): value is BlockStatus {
+  return value === "working" || value === "locked" || value === "needs-review";
+}
+
+function isBlockConfidence(value: string): value is BlockConfidence {
+  return value === "high" || value === "medium" || value === "low";
+}
+
+function escapeAttribute(value: string): string {
+  return value.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+}
+
+function unescapeAttribute(value: string): string {
+  return value.replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+}
+
+function capitalizeHeading(value: string): string {
+  return value
+    .split(" ")
+    .map((part) => (part ? `${part[0].toUpperCase()}${part.slice(1)}` : part))
+    .join(" ");
+}
+
 function parseSections(content: string): Section[] {
   const sections: Section[] = [];
-  let current: { heading?: string; line?: number; body: string[] } = { body: [] };
+  let current: { heading?: string; headingPath?: string[]; line?: number; body: string[] } = { body: [] };
+  const headingStack: { level: number; text: string }[] = [];
 
   for (const [index, line] of content.split(/\r?\n/).entries()) {
     const heading = /^(#{1,6})\s+(.+)$/.exec(line.trim());
     if (heading) {
       pushSection(sections, current);
-      current = { heading: heading[2].trim(), line: index + 1, body: [] };
+      const level = heading[1].length;
+      while (headingStack.length && headingStack[headingStack.length - 1].level >= level) {
+        headingStack.pop();
+      }
+      headingStack.push({ level, text: heading[2].trim() });
+      current = {
+        heading: heading[2].trim(),
+        headingPath: headingStack.map((item) => item.text),
+        line: index + 1,
+        body: []
+      };
       continue;
     }
 
@@ -430,14 +705,72 @@ function parseSections(content: string): Section[] {
   return sections;
 }
 
-function pushSection(sections: Section[], section: { heading?: string; line?: number; body: string[] }) {
-  const content = compactText(stripMarkdown(section.body.join("\n")));
+function pushSection(
+  sections: Section[],
+  section: { heading?: string; headingPath?: string[]; line?: number; body: string[] }
+) {
+  const parsed = extractCanonicalBlockMetadata(section.body);
+  const content = compactText(stripMarkdown(parsed.body.join("\n")));
   if (!content) return;
   sections.push({
     heading: section.heading,
+    headingPath: section.headingPath,
     line: section.line,
-    content
+    lineEnd: section.line ? section.line + section.body.length : undefined,
+    content,
+    metadata: parsed.metadata
   });
+}
+
+function extractCanonicalBlockMetadata(body: string[]): { body: string[]; metadata?: CanonicalBlockMetadata } {
+  const nextBody: string[] = [];
+  let metadata: CanonicalBlockMetadata | undefined;
+
+  for (const line of body) {
+    const match = /<!--\s*topos:block\s+(.+?)\s*-->/.exec(line.trim());
+    if (match && !metadata) {
+      metadata = parseCanonicalBlockAttributes(match[1]);
+      continue;
+    }
+    nextBody.push(line);
+  }
+
+  return { body: nextBody, metadata };
+}
+
+function parseCanonicalBlockAttributes(raw: string): CanonicalBlockMetadata {
+  const metadata: CanonicalBlockMetadata = {};
+  for (const match of raw.matchAll(/([a-z-]+)="([^"]*)"/g)) {
+    const key = match[1];
+    const value = unescapeAttribute(match[2]);
+    switch (key) {
+      case "id":
+        metadata.id = value;
+        break;
+      case "role":
+        if (isArgumentRole(value)) metadata.role = value;
+        break;
+      case "stage":
+        if (isBlockEditStage(value)) metadata.stage = value;
+        break;
+      case "status":
+        if (isBlockStatus(value)) metadata.status = value;
+        break;
+      case "confidence":
+        if (isBlockConfidence(value)) metadata.confidence = value;
+        break;
+      case "spine-slot":
+        if (isSpineSlotKey(value)) metadata.spineSlot = value;
+        break;
+      case "beat-id":
+        metadata.beatId = value;
+        break;
+      case "source":
+        metadata.source = value;
+        break;
+    }
+  }
+  return metadata;
 }
 
 function extractBullets(content: string): string[] {
@@ -504,8 +837,7 @@ function stripMarkdown(value: string): string {
 }
 
 function compactText(value?: string): string {
-  const clean = (value ?? "").replace(/\s+/g, " ").trim();
-  return clean.length > 360 ? `${clean.slice(0, 357).trim()}...` : clean;
+  return (value ?? "").replace(/\s+/g, " ").trim();
 }
 
 function slugify(value: string): string {
