@@ -396,3 +396,27 @@ Synthesized from CEO and engineering review findings:
 
 **VERDICT:** CEO + ENG CLEARED - ready to implement.
 NO UNRESOLVED DECISIONS
+
+## Outcome
+
+Shipped in PR #7: https://github.com/zmcray/topos/pull/7
+
+Implementation commit: `a7f3803 feat: add native block workspace model [MCR-279]`
+
+Implemented:
+
+- Pure `buildBlockWorkspace(thesis)` domain model with argument roles, stage ownership, source metadata, deterministic IDs, confidence/status, diagnostics, and flat spine-slot completeness.
+- Read-only Block workspace panel in the selected-thesis side stack, preserving Draft, Eval, Cicero, and lock-ledger primary surfaces.
+- Explicit low-confidence diagnostics for ambiguous material instead of overclassifying imported or generic text.
+- `So What` spine-slot mapping while preserving `stakes` as the argument role.
+- Domain and app regression coverage for role support, stable IDs, diagnostics, completeness math, and auxiliary panel placement.
+
+Verification:
+
+- `npm test` - 52 passed.
+- `npm run typecheck` - passed.
+- `npm run build` - passed with existing Vite chunk-size warning.
+- `cargo test --manifest-path src-tauri/Cargo.toml` - 14 passed.
+
+GitHub checks: none reported on PR #7.
+Residuals filed: none.
