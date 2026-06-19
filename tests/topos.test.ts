@@ -37,6 +37,22 @@ describe("parseWorkspaceInventory", () => {
     expect(alpha?.resumeContext.lockedBeats).toEqual(["First beat", "Second beat"]);
   });
 
+  it("groups nested workspace files by the actual thesis folder instead of the wrapper folder", () => {
+    const parsed = parseWorkspaceInventory(
+      baseInventory([
+        file("Papers/Operator Moment/draft.md", "# Operator Moment\n\nDraft body."),
+        file("Papers/Operator Moment/proof/evidence.md", "# Evidence\n\nReceipts."),
+        file("Papers/Absorption Gap/draft.md", "# Absorption Gap\n\nDraft body."),
+        file("Papers/Absorption Gap/spine/premise.md", "# Absorption Gap\n\n## Thesis Sentence\n\nAbsorption is the bottleneck.")
+      ])
+    );
+
+    expect(parsed.theses.map((thesis) => thesis.title)).toEqual(["Absorption Gap", "Operator Moment"]);
+    expect(parsed.theses.map((thesis) => thesis.folder)).toEqual(["Papers/Absorption Gap", "Papers/Operator Moment"]);
+    expect(parsed.theses.find((thesis) => thesis.title === "Operator Moment")?.completedStages).toEqual(["proof", "draft"]);
+    expect(parsed.theses.find((thesis) => thesis.title === "Absorption Gap")?.completedStages).toEqual(["premise", "draft"]);
+  });
+
   it("derives signed-off when every stage has an artifact", () => {
     const parsed = parseWorkspaceInventory(
       baseInventory([
