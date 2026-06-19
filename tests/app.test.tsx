@@ -338,6 +338,64 @@ describe("App", () => {
     expect(within(panel).getAllByText("RUBRIC.md").length).toBeGreaterThan(0);
     expect(within(panel).getAllByText(/AI changes operating leverage/).length).toBeGreaterThan(0);
   });
+
+  it("renders a read-only block workspace summary for the selected thesis", async () => {
+    render(<App commands={commands()} />);
+    await openSampleThesis(/Operator's Moment/);
+
+    const panel = await screen.findByRole("complementary", { name: "Block workspace" });
+    expect(within(panel).getByText("Block workspace")).toBeInTheDocument();
+    expect(within(panel).getByText("Spine coverage")).toBeInTheDocument();
+    expect(within(panel).getAllByText("thesis").length).toBeGreaterThan(0);
+    expect(within(panel).getAllByText("evidence").length).toBeGreaterThan(0);
+  });
+
+  it("surfaces low-confidence block diagnostics without replacing the stage workbench", async () => {
+    const fakeCommands = commands({
+      loadAppState: vi.fn().mockResolvedValue({
+        workspacePath: "/tmp/topos",
+        lastThesisId: "workspace-thesis",
+        lastStage: "draft"
+      }),
+      scanWorkspace: vi.fn().mockResolvedValue(
+        inventoryWithFiles([
+          file("workspace-thesis/capture.md", "# Capture\n\nA loose imported fragment with no role heading.", 41),
+          file("workspace-thesis/draft.md", "# Draft\n\nOperators win because cadence compounds judgment.", 42)
+        ])
+      )
+    });
+
+    render(<App commands={fakeCommands} />);
+
+    expect(await screen.findByLabelText("Draft markdown")).toBeInTheDocument();
+    const panel = await screen.findByRole("complementary", { name: "Block workspace" });
+    expect(within(panel).getByText("Diagnostics")).toBeInTheDocument();
+    expect(within(panel).getByText(/Low-confidence block/)).toBeInTheDocument();
+  });
+
+  it("keeps the eval runner primary while the block workspace stays auxiliary", async () => {
+    const fakeCommands = commands({
+      loadAppState: vi.fn().mockResolvedValue({
+        workspacePath: "/tmp/topos",
+        lastThesisId: "workspace-thesis",
+        lastStage: "eval"
+      }),
+      scanWorkspace: vi.fn().mockResolvedValue(
+        inventoryWithFiles([
+          file("workspace-thesis/spine.md", "# Thesis\n\n## Thesis Sentence\n\nOperators win because cadence compounds judgment.", 40),
+          file("workspace-thesis/beats.md", "# Beats\n\n- Cadence compounds judgment", 41),
+          file("workspace-thesis/proof-dossier.md", "# Proof\n\n## Evidence\n\nEvidence shows operators improve handoffs.", 42),
+          file("workspace-thesis/draft.md", "# Draft\n\nOperators win because cadence compounds judgment.", 43),
+          file("workspace-thesis/eval.md", "# Eval\n\nPending.", 44)
+        ])
+      )
+    });
+
+    render(<App commands={fakeCommands} />);
+
+    expect(await screen.findByRole("region", { name: "Eval runner" })).toBeInTheDocument();
+    expect(await screen.findByRole("complementary", { name: "Block workspace" })).toBeInTheDocument();
+  });
 });
 
 function commands(overrides: Partial<ToposCommands> = {}): ToposCommands {

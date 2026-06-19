@@ -93,3 +93,19 @@ What the plan missed:
 New pattern:
 
 - For scoring surfaces, return a typed run object with blockers, assertions, category scores, rubric provenance, and repairs so UI, future persistence, and future LLM adjudication can share one contract.
+
+## 2026-06-19 — M4 Native Block Workspace
+
+What worked:
+
+- Keeping the first block workspace as a pure derived model made argument roles, stage ownership, spine coverage, diagnostics, and UI rendering testable without adding persistence or write semantics early.
+- Rendering diagnostics and weak spine slots in the side panel kept ambiguous markdown visible instead of pretending the importer understood every paragraph.
+
+What the plan missed:
+
+- `So What` headings needed slot-specific mapping even though they still share the `stakes` argument role.
+- Spine completeness needs distinct `missing` and `weak` counts; weak slots should not be counted as missing.
+
+New pattern:
+
+- For markdown-to-structured model migrations, ship a read-only derived contract first with deterministic IDs, source metadata, confidence, diagnostics, and coverage math, then let later issues add creation, movement, and canonical persistence against that contract.

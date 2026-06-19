@@ -1,0 +1,155 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  ARGUMENT_ROLES,
+  SPINE_SLOT_KEYS,
+  buildBlockWorkspace,
+  type ArgumentRole
+} from "../src/domain/blocks";
+import type { WorkspaceInventory } from "../src/domain/scan";
+import { parseWorkspaceInventory } from "../src/domain/topos";
+
+describe("block workspace", () => {
+  it("derives stage-native blocks with every supported argument role", () => {
+    const thesis = parseWorkspaceInventory(
+      inventory([
+        file("operator/capture.md", "# Capture\n\n## Context\n\nThe market is mispricing operator cadence."),
+        file(
+          "operator/spine.md",
+          [
+            "# Operator",
+            "",
+            "## Live Question",
+            "",
+            "Why do operators win now?",
+            "",
+            "## Stakes",
+            "",
+            "Capital allocation gets worse without a better operating cadence.",
+            "",
+            "## Thesis Sentence",
+            "",
+            "Operators win because cadence compounds judgment.",
+            "",
+            "## Warrant",
+            "",
+            "Repeated decision quality turns speed into a durable edge.",
+            "",
+            "## Boundaries",
+            "",
+            "This is not a claim about generic software multiples.",
+            "",
+            "## So What",
+            "",
+            "The buyer should underwrite execution cadence, not tool novelty."
+          ].join("\n")
+        ),
+        file("operator/beats.md", "# Beats\n\n- Acquisition discipline compounds judgment\n- AI-speed execution changes leverage"),
+        file(
+          "operator/proof-dossier.md",
+          "# Proof\n\n## Evidence\n\nRepeated handoffs improve decision quality.\n\n## Counterargument\n\nSoftware tourists can copy the tools.\n\n## Rebuttal\n\nThey cannot copy the operating cadence."
+        ),
+        file("operator/draft.md", "# Draft\n\nOperators win because cadence compounds judgment.")
+      ])
+    ).theses[0];
+
+    const workspace = buildBlockWorkspace(thesis);
+    const roles = new Set(workspace.blocks.map((block) => block.argumentRole));
+
+    for (const role of ARGUMENT_ROLES) {
+      expect(roles.has(role)).toBe(true);
+    }
+    expect(workspace.blocks.every((block) => block.stage && block.argumentRole)).toBe(true);
+    expect(workspace.blocks.find((block) => block.argumentRole === "thesis")?.spineSlot).toBe("thesis");
+    expect(workspace.blocks.find((block) => block.argumentRole === "reason")?.beatId).toBe("beat-1");
+    expect(workspace.spine.slots.find((slot) => slot.key === "so-what")?.status).toBe("filled");
+  });
+
+  it("reports spine completeness across filled, missing, and weak slots", () => {
+    const thesis = parseWorkspaceInventory(
+      inventory([
+        file("operator/capture.md", "# Capture\n\nA loose imported fragment with no role heading."),
+        file("operator/spine.md", "# Operator\n\n## Thesis Sentence\n\nOperators win because cadence compounds judgment."),
+        file("operator/beats.md", "# Beats\n\n- Acquisition discipline compounds judgment"),
+        file("operator/proof-dossier.md", "# Proof\n\n## Evidence\n\nRepeated handoffs improve decision quality.")
+      ])
+    ).theses[0];
+
+    const workspace = buildBlockWorkspace(thesis);
+
+    expect(workspace.spine.slots.map((slot) => slot.key)).toEqual([...SPINE_SLOT_KEYS]);
+    expect(workspace.spine.completeness.filled).toBeGreaterThan(0);
+    expect(workspace.spine.completeness.missing).toBeGreaterThan(0);
+    expect(workspace.spine.completeness.weak).toBeGreaterThan(0);
+    expect(
+      workspace.spine.completeness.filled + workspace.spine.completeness.missing + workspace.spine.completeness.weak
+    ).toBe(workspace.spine.completeness.total);
+    expect(workspace.spine.completeness.nextMissingSlot).toBe("live-question");
+  });
+
+  it("keeps ambiguous and empty material explicit through diagnostics", () => {
+    const thesis = parseWorkspaceInventory(
+      inventory([
+        file("operator/capture.md", "# Capture\n\nA loose imported fragment with no role heading."),
+        file("operator/proof-dossier.md", "# Proof\n\n")
+      ])
+    ).theses[0];
+
+    const workspace = buildBlockWorkspace(thesis);
+
+    expect(workspace.blocks).toEqual([
+      expect.objectContaining({
+        stage: "capture",
+        argumentRole: "context" satisfies ArgumentRole,
+        confidence: "low"
+      })
+    ]);
+    expect(workspace.diagnostics).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ severity: "warning", sourcePath: "operator/capture.md" }),
+        expect.objectContaining({ severity: "info", sourcePath: "operator/proof-dossier.md" })
+      ])
+    );
+  });
+
+  it("keeps block IDs stable across repeated runs", () => {
+    const thesis = parseWorkspaceInventory(
+      inventory([
+        file("operator/spine.md", "# Operator\n\n## Thesis Sentence\n\nOperators win because cadence compounds judgment."),
+        file("operator/beats.md", "# Beats\n\n- Acquisition discipline compounds judgment")
+      ])
+    ).theses[0];
+
+    expect(buildBlockWorkspace(thesis).blocks.map((block) => block.id)).toEqual(
+      buildBlockWorkspace(thesis).blocks.map((block) => block.id)
+    );
+  });
+});
+
+function inventory(files: WorkspaceInventory["files"]): WorkspaceInventory {
+  return {
+    workspacePath: "/tmp/topos",
+    diagnostics: [],
+    files,
+    summary: {
+      workspaceName: "Blocks Test",
+      workspacePath: "/tmp/topos",
+      filesRead: files.length,
+      skippedFiles: 0,
+      totalBytes: files.reduce((sum, candidate) => sum + candidate.sizeBytes, 0),
+      scannedAt: "2026-06-19T12:00:00.000Z"
+    }
+  };
+}
+
+function file(relativePath: string, content: string): WorkspaceInventory["files"][number] {
+  const parts = relativePath.split("/");
+  return {
+    id: relativePath,
+    relativePath,
+    name: parts.at(-1) ?? relativePath,
+    directory: parts.slice(0, -1).join("/"),
+    sizeBytes: content.length,
+    content
+  };
+}
