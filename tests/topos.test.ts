@@ -40,7 +40,7 @@ describe("parseWorkspaceInventory", () => {
   it("groups nested workspace files by the actual thesis folder instead of the wrapper folder", () => {
     const parsed = parseWorkspaceInventory(
       baseInventory([
-        file("Papers/Operator Moment/draft.md", "# Operator Moment\n\nDraft body."),
+        file("Papers/Operator Moment/01_premise-map/draft.md", "# 01_premise-map\n\nDraft body."),
         file("Papers/Operator Moment/proof/evidence.md", "# Evidence\n\nReceipts."),
         file("Papers/Absorption Gap/draft.md", "# Absorption Gap\n\nDraft body."),
         file("Papers/Absorption Gap/spine/premise.md", "# Absorption Gap\n\n## Thesis Sentence\n\nAbsorption is the bottleneck.")
@@ -51,6 +51,25 @@ describe("parseWorkspaceInventory", () => {
     expect(parsed.theses.map((thesis) => thesis.folder)).toEqual(["Papers/Absorption Gap", "Papers/Operator Moment"]);
     expect(parsed.theses.find((thesis) => thesis.title === "Operator Moment")?.completedStages).toEqual(["proof", "draft"]);
     expect(parsed.theses.find((thesis) => thesis.title === "Absorption Gap")?.completedStages).toEqual(["premise", "draft"]);
+  });
+
+  it("uses direct child folders as theses when a papers folder is selected", () => {
+    const parsed = parseWorkspaceInventory(
+      baseInventory([
+        file("_Factory/learnings.md", "# Factory Learnings\n\nInternal notes."),
+        file("Buying Into Gap/01_premise-map/premise.md", "# 01_premise-map\n\n## Thesis Sentence\n\nBuying into the gap matters."),
+        file("Buying Into Gap/02_beats/beats.md", "# Beats\n\n- One\n- Two"),
+        file("Operator Moment/01_premise-map/premise.md", "# 01_premise-map\n\n## Thesis Sentence\n\nOperators need the moment."),
+        file("Operator Moment/proof/receipts.md", "# Receipts\n\nProof material."),
+        file("Vehicle Engine/draft.md", "# Draft\n\nVehicle draft."),
+        file("HANDOFF migration tracker.md", "# HANDOFF\n\nLoose root file should not become a thesis row.")
+      ])
+    );
+
+    expect(parsed.theses.map((thesis) => thesis.folder)).toEqual(["Buying Into Gap", "Operator Moment", "Vehicle Engine"]);
+    expect(parsed.theses.map((thesis) => thesis.title)).toEqual(["Buying Into Gap", "Operator Moment", "Vehicle Engine"]);
+    expect(parsed.theses.find((thesis) => thesis.folder === "Buying Into Gap")?.completedStages).toEqual(["premise", "beats"]);
+    expect(parsed.theses.find((thesis) => thesis.folder === "Operator Moment")?.completedStages).toEqual(["premise", "proof"]);
   });
 
   it("derives signed-off when every stage has an artifact", () => {

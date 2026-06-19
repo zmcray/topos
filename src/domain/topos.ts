@@ -87,6 +87,8 @@ const IGNORED_FOLDER_NAMES = new Set([
   "build",
   "target",
   "00_context",
+  "_factory",
+  "factory",
   "_corpus",
   "paper_template",
   "templates"
@@ -134,9 +136,13 @@ export function parseWorkspaceInventory(inventory: WorkspaceInventory): ParsedWo
 
 function groupFilesByThesis(files: WorkspaceFile[]): Map<string, WorkspaceFile[]> {
   const grouped = new Map<string, WorkspaceFile[]>();
+  const workspaceThesisRoots = inferWorkspaceThesisRoots(files);
+  const hasFolderTheses = workspaceThesisRoots.size > 0;
 
   for (const file of files) {
-    const folder = inferThesisFolder(file, files);
+    const folder = inferThesisFolder(file, workspaceThesisRoots, hasFolderTheses);
+    if (!folder) continue;
+
     const key = folder || "loose-notes";
     grouped.set(key, [...(grouped.get(key) ?? []), file]);
   }
@@ -144,24 +150,37 @@ function groupFilesByThesis(files: WorkspaceFile[]): Map<string, WorkspaceFile[]
   return grouped;
 }
 
-function inferThesisFolder(file: WorkspaceFile, files: WorkspaceFile[]): string {
-  const parts = splitPath(file.relativePath);
-  const directories = parts.slice(0, -1);
-  if (!directories.length) return stripExtension(file.name);
+function inferWorkspaceThesisRoots(files: WorkspaceFile[]): Set<string> {
+  const roots = new Set<string>();
 
-  const candidates = directories.map((_, index) => directories.slice(0, index + 1).join("/"));
-  for (const candidate of candidates.slice().reverse()) {
-    const name = candidate.split("/").at(-1) ?? candidate;
-    if (isWrapperFolderName(name) || isStageFolderName(name)) continue;
-
-    const descendantFiles = files.filter((candidateFile) => isDescendantOf(candidateFile.relativePath, candidate));
-    if (descendantFiles.some((candidateFile) => matchStage(candidateFile)) || descendantFiles.length > 1) {
-      return candidate;
-    }
+  for (const file of files) {
+    const root = inferShallowThesisFolder(file);
+    if (root) roots.add(root);
   }
 
-  const firstSpecific = directories.find((directory) => !isWrapperFolderName(directory) && !isStageFolderName(directory));
-  return firstSpecific ?? directories[0] ?? stripExtension(file.name);
+  return roots;
+}
+
+function inferThesisFolder(file: WorkspaceFile, workspaceThesisRoots: Set<string>, hasFolderTheses: boolean): string | undefined {
+  const shallowFolder = inferShallowThesisFolder(file);
+  if (shallowFolder && workspaceThesisRoots.has(shallowFolder)) return shallowFolder;
+  if (hasFolderTheses) return undefined;
+
+  return stripExtension(file.name);
+}
+
+function inferShallowThesisFolder(file: WorkspaceFile): string | undefined {
+  const parts = splitPath(file.relativePath);
+  const directories = parts.slice(0, -1);
+  if (!directories.length) return undefined;
+
+  for (let index = 0; index < directories.length; index += 1) {
+    const name = directories[index];
+    if (isWrapperFolderName(name) || isStageFolderName(name)) continue;
+    return directories.slice(0, index + 1).join("/");
+  }
+
+  return directories[0];
 }
 
 function buildThesis(folder: string, files: WorkspaceFile[]): Thesis {
@@ -390,8 +409,27 @@ function firstMeaningfulLine(content: string, predicate?: (line: string) => bool
 }
 
 function deriveThesisTitle(folder: string, files: WorkspaceFile[]): string {
+  const folderLeaf = splitPath(folder).at(-1) ?? folder;
+  const folderTitle = readableName(folderLeaf);
   const explicit = files.map((file) => extractTitle(file.content)).find(Boolean);
-  return explicit ?? readableName(splitPath(folder).at(-1) ?? folder);
+  const isFolderBackedThesis = files.some((file) => splitPath(file.relativePath).length > 1);
+
+  if (isFolderBackedThesis) {
+    return explicit && shouldPreferExplicitTitle(folderLeaf, explicit) ? explicit : folderTitle;
+  }
+
+  return explicit ?? folderTitle;
+}
+
+function shouldPreferExplicitTitle(folderLeaf: string, explicitTitle: string): boolean {
+  if (!/[_-]/.test(folderLeaf)) return false;
+  if (isStructuralTitle(explicitTitle)) return false;
+  return true;
+}
+
+function isStructuralTitle(title: string): boolean {
+  const normalized = title.toLowerCase().replace(/[_\s]+/g, "-").trim();
+  return /^\d+[-.\s_]/.test(title.trim()) || normalized.includes("premise-map") || normalized.includes("spine-map");
 }
 
 function isIgnoredPath(relativePath: string): boolean {
@@ -407,10 +445,6 @@ function isWorkspaceRubricFile(file: WorkspaceFile): boolean {
   const parts = splitPath(file.relativePath);
   const parent = parts.at(-2)?.toLowerCase();
   return parts.length === 1 || parent === "_factory" || parent === "factory";
-}
-
-function isDescendantOf(relativePath: string, folder: string): boolean {
-  return relativePath === folder || relativePath.startsWith(`${folder}/`);
 }
 
 function isWrapperFolderName(name: string): boolean {

@@ -2054,5 +2054,6 @@ function formatTime(value: string): string {
 }
 
 function formatCount(count: number, noun: string): string {
-  return `${count} ${noun}${count === 1 ? "" : "s"}`;
+  const plural = noun === "thesis" ? "theses" : `${noun}s`;
+  return `${count} ${count === 1 ? noun : plural}`;
 }
