@@ -6,6 +6,7 @@ use tauri_plugin_dialog::DialogExt;
 use crate::{
     decision_log::append_decision_to_workspace,
     draft_writer::save_draft_to_workspace,
+    paper_scaffold::create_paper_in_workspace,
     scanner::{canonical_workspace_root, scan_workspace_root},
     settings::save_settings,
     types::{AppSettings, CommandError, WorkspaceInventory},
@@ -67,6 +68,28 @@ pub async fn scan_workspace(
 
     let canonical = canonical_workspace_root(&PathBuf::from(workspace))?;
     scan_workspace_root(&canonical)
+}
+
+#[tauri::command]
+pub async fn create_paper(
+    working_title: String,
+    state: State<'_, Mutex<AppSettings>>,
+) -> Result<WorkspaceInventory, CommandError> {
+    let workspace = {
+        let settings = state.lock().map_err(|_| {
+            CommandError::new("WorkspaceAccessDenied", "Could not lock app settings.")
+        })?;
+        settings.workspace_path.clone()
+    };
+
+    let Some(workspace) = workspace else {
+        return Err(CommandError::new(
+            "WorkspaceAccessDenied",
+            "Select a workspace before creating a paper.",
+        ));
+    };
+
+    create_paper_in_workspace(&PathBuf::from(workspace), &working_title)
 }
 
 #[tauri::command]

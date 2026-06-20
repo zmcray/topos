@@ -1,6 +1,6 @@
 import type { VoiceRulesHarness } from "./rules";
 import type { WorkspaceFile } from "./scan";
-import type { StageArtifact, Thesis } from "./topos";
+import type { StageArtifact, StageKey, Thesis } from "./topos";
 
 export type EvalRunStatus = "blocked" | "needs-repair" | "ready";
 export type EvalAssertionStatus = "pass" | "fail";
@@ -47,10 +47,12 @@ export interface BuildEvalRunInput {
   workspaceFiles: WorkspaceFile[];
 }
 
-const REQUIRED_STAGES: Array<{ stage: "premise" | "beats" | "proof" | "draft"; missing: string }> = [
-  { stage: "premise", missing: "Premise / spine is missing." },
-  { stage: "beats", missing: "Beats are missing." },
+const REQUIRED_STAGES: Array<{ stage: StageKey; missing: string }> = [
+  { stage: "premise", missing: "Premise is missing." },
+  { stage: "spine", missing: "Spine is missing." },
   { stage: "proof", missing: "Proof dossier is missing." },
+  { stage: "beats", missing: "Beats are missing." },
+  { stage: "research", missing: "Research is missing." },
   { stage: "draft", missing: "Draft is missing." }
 ];
 
@@ -66,7 +68,11 @@ export function buildEvalRun({ thesis, voiceRulesHarness, workspaceFiles }: Buil
   const beatCoverage = scoreBeatCoverage(thesis.resumeContext.lockedBeats, draftTokens);
   const thesisEvidence = scoreTextCoverage(thesis.resumeContext.thesisSentence ?? thesis.resumeContext.argumentSpine ?? "", draftTokens);
   const proof = artifacts.get("proof");
-  const proofEvidence = scoreTextCoverage(thesis.resumeContext.proofDossier ?? proof?.content ?? "", draftTokens);
+  const research = artifacts.get("research");
+  const proofEvidence = scoreTextCoverage(
+    [thesis.resumeContext.proofDossier ?? proof?.content ?? "", research?.content ?? ""].filter(Boolean).join("\n\n"),
+    draftTokens
+  );
   const assertions: EvalAssertion[] = [
     requiredInputsAssertion(blockers),
     thesisPreservedAssertion(thesisEvidence, thesis.resumeContext.thesisSentence),
@@ -147,7 +153,7 @@ function requiredInputsAssertion(blockers: string[]): EvalAssertion {
     id: "required-inputs",
     label: "Required inputs loaded",
     status: blockers.length ? "fail" : "pass",
-    evidence: blockers.length ? blockers.join(" ") : "Premise, beats, proof, and draft are loaded.",
+    evidence: blockers.length ? blockers.join(" ") : "Premise, spine, proof, beats, research, and draft are loaded.",
     repair: blockers.length ? "Return to the missing upstream stage before trusting the eval." : undefined
   };
 }

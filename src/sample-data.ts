@@ -5,9 +5,9 @@ export const sampleInventory: WorkspaceInventory = {
   summary: {
     workspaceName: "Sample Thesis Factory",
     workspacePath: "sample://topos",
-    filesRead: 8,
+    filesRead: 11,
     skippedFiles: 0,
-    totalBytes: 8970,
+    totalBytes: 11240,
     scannedAt: new Date("2026-06-17T12:00:00-04:00").toISOString()
   },
   diagnostics: [],
@@ -39,13 +39,22 @@ export const sampleInventory: WorkspaceInventory = {
       content: "# Operator's Moment\n\nThe market is over-indexing on software abstraction and underpricing operators who can buy, build, and hold real cash-flowing assets."
     },
     {
+      id: "operator-premise",
+      relativePath: "operator-moment/premise.md",
+      name: "premise.md",
+      directory: "operator-moment",
+      sizeBytes: 950,
+      content:
+        "# Operator's Moment\n\n## Premise\n\nThe market is mispricing operator-led holdcos because it still treats AI as a software substitution story instead of an execution leverage story.\n\n## Thesis Line\n\nThe next durable edge belongs to operators who can combine acquisition discipline with AI-speed execution without becoming software tourists."
+    },
+    {
       id: "operator-spine",
       relativePath: "operator-moment/spine.md",
       name: "spine.md",
       directory: "operator-moment",
-      sizeBytes: 1300,
+      sizeBytes: 900,
       content:
-        "# Operator's Moment\n\n## Thesis Sentence\n\nThe next durable edge belongs to operators who can combine acquisition discipline with AI-speed execution without becoming software tourists.\n\n## Argument Spine\n\nCapital is cheap only when the operator can prove judgment, cadence, and compounding systems."
+        "# Spine\n\n## Argument Spine\n\nCapital is cheap only when the operator can prove judgment, cadence, and compounding systems.\n\n## Strongest Objection\n\nTool leverage can be copied.\n\n## Answer\n\nThe tools copy; the operating cadence does not."
     },
     {
       id: "operator-beats",
@@ -58,21 +67,39 @@ export const sampleInventory: WorkspaceInventory = {
     },
     {
       id: "operator-proof",
-      relativePath: "operator-moment/proof-dossier.md",
-      name: "proof-dossier.md",
+      relativePath: "operator-moment/proof.md",
+      name: "proof.md",
       directory: "operator-moment",
       sizeBytes: 1600,
       content:
         "# Proof Dossier\n\n## Evidence\n\nSmall acquisition targets still fail for basic operating reasons: weak handoff, unclear pricing power, and no system for repeated decision quality."
     },
     {
-      id: "absorption-spine",
+      id: "operator-research",
+      relativePath: "operator-moment/research.md",
+      name: "research.md",
+      directory: "operator-moment",
+      sizeBytes: 900,
+      content:
+        "# Research\n\n## Red Team\n\nThe strongest objection is that AI-speed execution decays into generic automation unless the operator can show a repeatable decision loop."
+    },
+    {
+      id: "absorption-premise",
       relativePath: "absorption-gap/premise.md",
       name: "premise.md",
       directory: "absorption-gap",
-      sizeBytes: 1100,
+      sizeBytes: 780,
       content:
-        "# Absorption Gap\n\n## Thesis Sentence\n\nThe bottleneck in AI adoption is not model power; it is organizational absorption capacity.\n\n## Argument Spine\n\nTeams get leverage only when they can convert model output into trusted workflow changes."
+        "# Absorption Gap\n\n## Premise\n\nThe bottleneck in AI adoption is not model power; it is organizational absorption capacity.\n\n## Thesis Line\n\nTeams get leverage only when they can convert model output into trusted workflow changes."
+    },
+    {
+      id: "absorption-spine",
+      relativePath: "absorption-gap/spine.md",
+      name: "spine.md",
+      directory: "absorption-gap",
+      sizeBytes: 720,
+      content:
+        "# Spine\n\n## Argument Spine\n\nModel output only matters when it becomes trusted workflow change."
     },
     {
       id: "absorption-draft",

@@ -3,8 +3,10 @@ import type { ScanDiagnostic, WorkspaceFile, WorkspaceInventory } from "./scan";
 export const STAGES = [
   "capture",
   "premise",
-  "beats",
+  "spine",
   "proof",
+  "beats",
+  "research",
   "draft",
   "eval",
   "signed-off"
@@ -14,12 +16,14 @@ export type StageKey = (typeof STAGES)[number];
 
 export const STAGE_LABELS: Record<StageKey, string> = {
   capture: "Capture",
-  premise: "Premise / Spine",
-  beats: "Beats",
+  premise: "Premise",
+  spine: "Spine",
   proof: "Proof",
+  beats: "Beats",
+  research: "Research",
   draft: "Draft",
   eval: "Eval",
-  "signed-off": "Signed-off"
+  "signed-off": "Sign-off"
 };
 
 export interface Heading {
@@ -37,6 +41,7 @@ export interface StageArtifact {
   modifiedAt?: number;
   title?: string;
   content?: string;
+  scaffold?: boolean;
   headings: Heading[];
 }
 
@@ -70,13 +75,15 @@ export interface ParsedWorkspace {
 }
 
 const STAGE_KEYWORDS: Record<StageKey, string[]> = {
-  capture: ["capture", "inbox", "notes", "readme"],
-  premise: ["premise", "spine", "thesis", "argument"],
+  capture: ["capture", "inbox", "notes"],
+  premise: ["premise", "thesis"],
+  spine: ["spine", "argument", "argument-spine"],
+  proof: ["proof", "dossier", "evidence-map"],
   beats: ["beats", "beat-lock", "beat_lock", "outline"],
-  proof: ["proof", "dossier", "research", "sources"],
+  research: ["research", "sources", "red-team", "red_team"],
   draft: ["draft", "paper", "prose"],
   eval: ["eval", "rubric", "review"],
-  "signed-off": ["signed", "final", "complete"]
+  "signed-off": ["sign-off", "signed-off", "signed", "final", "complete"]
 };
 
 const IGNORED_FOLDER_NAMES = new Set([
@@ -87,6 +94,8 @@ const IGNORED_FOLDER_NAMES = new Set([
   "build",
   "target",
   "00_context",
+  "_factory",
+  "factory",
   "_corpus",
   "paper_template",
   "templates"
@@ -134,9 +143,13 @@ export function parseWorkspaceInventory(inventory: WorkspaceInventory): ParsedWo
 
 function groupFilesByThesis(files: WorkspaceFile[]): Map<string, WorkspaceFile[]> {
   const grouped = new Map<string, WorkspaceFile[]>();
+  const workspaceThesisRoots = inferWorkspaceThesisRoots(files);
+  const hasFolderTheses = workspaceThesisRoots.size > 0;
 
   for (const file of files) {
-    const folder = inferThesisFolder(file, files);
+    const folder = inferThesisFolder(file, workspaceThesisRoots, hasFolderTheses);
+    if (!folder) continue;
+
     const key = folder || "loose-notes";
     grouped.set(key, [...(grouped.get(key) ?? []), file]);
   }
@@ -144,24 +157,37 @@ function groupFilesByThesis(files: WorkspaceFile[]): Map<string, WorkspaceFile[]
   return grouped;
 }
 
-function inferThesisFolder(file: WorkspaceFile, files: WorkspaceFile[]): string {
-  const parts = splitPath(file.relativePath);
-  const directories = parts.slice(0, -1);
-  if (!directories.length) return stripExtension(file.name);
+function inferWorkspaceThesisRoots(files: WorkspaceFile[]): Set<string> {
+  const roots = new Set<string>();
 
-  const candidates = directories.map((_, index) => directories.slice(0, index + 1).join("/"));
-  for (const candidate of candidates.slice().reverse()) {
-    const name = candidate.split("/").at(-1) ?? candidate;
-    if (isWrapperFolderName(name) || isStageFolderName(name)) continue;
-
-    const descendantFiles = files.filter((candidateFile) => isDescendantOf(candidateFile.relativePath, candidate));
-    if (descendantFiles.some((candidateFile) => matchStage(candidateFile)) || descendantFiles.length > 1) {
-      return candidate;
-    }
+  for (const file of files) {
+    const root = inferShallowThesisFolder(file);
+    if (root) roots.add(root);
   }
 
-  const firstSpecific = directories.find((directory) => !isWrapperFolderName(directory) && !isStageFolderName(directory));
-  return firstSpecific ?? directories[0] ?? stripExtension(file.name);
+  return roots;
+}
+
+function inferThesisFolder(file: WorkspaceFile, workspaceThesisRoots: Set<string>, hasFolderTheses: boolean): string | undefined {
+  const shallowFolder = inferShallowThesisFolder(file);
+  if (shallowFolder && workspaceThesisRoots.has(shallowFolder)) return shallowFolder;
+  if (hasFolderTheses) return undefined;
+
+  return stripExtension(file.name);
+}
+
+function inferShallowThesisFolder(file: WorkspaceFile): string | undefined {
+  const parts = splitPath(file.relativePath);
+  const directories = parts.slice(0, -1);
+  if (!directories.length) return undefined;
+
+  for (let index = 0; index < directories.length; index += 1) {
+    const name = directories[index];
+    if (isWrapperFolderName(name) || isStageFolderName(name)) continue;
+    return directories.slice(0, index + 1).join("/");
+  }
+
+  return directories[0];
 }
 
 function buildThesis(folder: string, files: WorkspaceFile[]): Thesis {
@@ -185,15 +211,17 @@ function buildThesis(folder: string, files: WorkspaceFile[]): Thesis {
 
   const stageArtifacts = STAGES.map((stage): StageArtifact => {
     const file = stageFiles.get(stage);
+    const scaffold = file ? isScaffoldFile(file) : false;
     return {
       stage,
       label: STAGE_LABELS[stage],
-      exists: Boolean(file),
+      exists: Boolean(file && !scaffold),
       fileId: file?.id,
       relativePath: file?.relativePath,
       modifiedAt: file?.modifiedAt,
       title: file ? extractTitle(file.content) ?? readableName(stripExtension(file.name)) : undefined,
       content: file?.content,
+      scaffold,
       headings: file ? extractHeadings(file.content) : []
     };
   });
@@ -235,22 +263,13 @@ function isDecisionFile(file: WorkspaceFile): boolean {
 }
 
 function matchStage(file: WorkspaceFile): StageKey | undefined {
-  const name = file.name.toLowerCase();
+  const scored = STAGES.map((stage) => ({
+    stage,
+    score: stageMatchScore(file, stage)
+  })).filter((candidate) => candidate.score > 0);
 
-  for (const stage of STAGES) {
-    if (STAGE_KEYWORDS[stage].some((keyword) => name.includes(keyword))) {
-      return stage;
-    }
-  }
-
-  const target = file.relativePath.toLowerCase();
-  for (const stage of STAGES) {
-    if (STAGE_KEYWORDS[stage].some((keyword) => target.includes(keyword))) {
-      return stage;
-    }
-  }
-
-  return undefined;
+  scored.sort((a, b) => b.score - a.score || STAGES.indexOf(a.stage) - STAGES.indexOf(b.stage));
+  return scored[0]?.stage;
 }
 
 function scoreStageFile(file: WorkspaceFile, stage: StageKey): number {
@@ -259,6 +278,21 @@ function scoreStageFile(file: WorkspaceFile, stage: StageKey): number {
   const headingMatch = extractTitle(file.content)?.toLowerCase().includes(STAGE_LABELS[stage].split(" ")[0].toLowerCase());
 
   return (exactKeyword ? 4 : 0) + (headingMatch ? 2 : 0) + Math.min(file.content.length / 5000, 1);
+}
+
+function stageMatchScore(file: WorkspaceFile, stage: StageKey): number {
+  const name = file.name.toLowerCase();
+  const basename = stripExtension(name);
+  const target = file.relativePath.toLowerCase();
+  const pathParts = splitPath(target).map((part) => stripExtension(part));
+  const keywords = [stage, ...STAGE_KEYWORDS[stage]].map((keyword) => keyword.toLowerCase());
+
+  if (keywords.some((keyword) => basename === keyword)) return 100;
+  if (keywords.some((keyword) => basename.startsWith(`${keyword}-`) || basename.startsWith(`${keyword}_`))) return 84;
+  if (keywords.some((keyword) => pathParts.some((part) => part === keyword))) return 72;
+  if (keywords.some((keyword) => name.includes(keyword))) return 54;
+  if (keywords.some((keyword) => target.includes(keyword))) return 22;
+  return 0;
 }
 
 function deriveCurrentStage(completedStages: StageKey[]): StageKey {
@@ -272,12 +306,18 @@ function deriveCurrentStage(completedStages: StageKey[]): StageKey {
 
 function extractResumeContext(artifacts: StageArtifact[], decisionContent = ""): ResumeContext {
   const byStage = new Map(artifacts.map((artifact) => [artifact.stage, artifact]));
-  const premise = byStage.get("premise")?.content ?? "";
-  const beats = byStage.get("beats")?.content ?? "";
-  const proof = byStage.get("proof")?.content ?? "";
-  const capture = byStage.get("capture")?.content ?? "";
-  const draft = byStage.get("draft")?.content ?? "";
-  const allContent = [premise, beats, proof, capture, draft].filter(Boolean).join("\n\n");
+  const stageContent = (stage: StageKey) => {
+    const artifact = byStage.get(stage);
+    return artifact?.exists ? (artifact.content ?? "") : "";
+  };
+  const premise = stageContent("premise");
+  const spine = stageContent("spine");
+  const beats = stageContent("beats");
+  const proof = stageContent("proof");
+  const research = stageContent("research");
+  const capture = stageContent("capture");
+  const draft = stageContent("draft");
+  const allContent = [premise, spine, beats, proof, research, capture, draft].filter(Boolean).join("\n\n");
 
   const thesisSentence =
     extractSectionSnippet(premise, ["thesis", "premise", "sentence"]) ??
@@ -285,6 +325,8 @@ function extractResumeContext(artifacts: StageArtifact[], decisionContent = ""):
     firstMeaningfulLine(capture);
 
   const argumentSpine =
+    extractSectionSnippet(spine, ["spine", "argument", "because"]) ??
+    firstMeaningfulLine(spine, (line) => /because|therefore|but|so/i.test(line)) ??
     extractSectionSnippet(premise, ["spine", "argument"]) ??
     firstMeaningfulLine(premise, (line) => /because|therefore|but|so/i.test(line));
 
@@ -296,6 +338,7 @@ function extractResumeContext(artifacts: StageArtifact[], decisionContent = ""):
     argumentSpine && "spine",
     lockedBeats.length > 0 && "beats",
     proofDossier && "proof",
+    research && "research",
     recentDecisions.length > 0 && "decisions"
   ].filter(Boolean);
 
@@ -390,8 +433,27 @@ function firstMeaningfulLine(content: string, predicate?: (line: string) => bool
 }
 
 function deriveThesisTitle(folder: string, files: WorkspaceFile[]): string {
+  const folderLeaf = splitPath(folder).at(-1) ?? folder;
+  const folderTitle = readableName(folderLeaf);
   const explicit = files.map((file) => extractTitle(file.content)).find(Boolean);
-  return explicit ?? readableName(splitPath(folder).at(-1) ?? folder);
+  const isFolderBackedThesis = files.some((file) => splitPath(file.relativePath).length > 1);
+
+  if (isFolderBackedThesis) {
+    return explicit && shouldPreferExplicitTitle(folderLeaf, explicit) ? explicit : folderTitle;
+  }
+
+  return explicit ?? folderTitle;
+}
+
+function shouldPreferExplicitTitle(folderLeaf: string, explicitTitle: string): boolean {
+  if (!/[_-]/.test(folderLeaf)) return false;
+  if (isStructuralTitle(explicitTitle)) return false;
+  return true;
+}
+
+function isStructuralTitle(title: string): boolean {
+  const normalized = title.toLowerCase().replace(/[_\s]+/g, "-").trim();
+  return /^\d+[-.\s_]/.test(title.trim()) || normalized.includes("premise-map") || normalized.includes("spine-map");
 }
 
 function isIgnoredPath(relativePath: string): boolean {
@@ -409,8 +471,24 @@ function isWorkspaceRubricFile(file: WorkspaceFile): boolean {
   return parts.length === 1 || parent === "_factory" || parent === "factory";
 }
 
-function isDescendantOf(relativePath: string, folder: string): boolean {
-  return relativePath === folder || relativePath.startsWith(`${folder}/`);
+function isScaffoldFile(file: WorkspaceFile): boolean {
+  if (!/<!--\s*topos:\s*scaffold\s*-->/i.test(file.content)) return false;
+
+  const withoutInstructionBlocks = file.content.replace(
+    /<!--\s*topos:\s*instructions:start\s*-->[\s\S]*?<!--\s*topos:\s*instructions:end\s*-->/gi,
+    ""
+  );
+  const authoredContent = withoutInstructionBlocks
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line && !/^#{1,6}\s+/.test(line))
+    .filter((line) => !/^<!--.*-->$/.test(line))
+    .filter((line) => !/^_{1,2}[^_]+_{1,2}$/.test(line))
+    .join(" ")
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .trim();
+
+  return authoredContent.length === 0;
 }
 
 function isWrapperFolderName(name: string): boolean {

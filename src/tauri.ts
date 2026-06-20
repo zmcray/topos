@@ -5,6 +5,7 @@ import type { AppState, WorkspaceInventory } from "./domain/scan";
 export interface ToposCommands {
   chooseWorkspace(): Promise<WorkspaceInventory>;
   scanWorkspace(): Promise<WorkspaceInventory>;
+  createPaper(workingTitle: string): Promise<WorkspaceInventory>;
   saveDraft(
     thesisFolder: string,
     relativePath: string | undefined,
@@ -45,6 +46,10 @@ async function invokeOrThrow<T>(command: string, args?: Record<string, unknown>)
 export const tauriCommands: ToposCommands = {
   chooseWorkspace: () => invokeOrThrow<WorkspaceInventory>("choose_workspace"),
   scanWorkspace: () => invokeOrThrow<WorkspaceInventory>("scan_workspace"),
+  createPaper: (workingTitle) =>
+    invokeOrThrow<WorkspaceInventory>("create_paper", {
+      workingTitle
+    }),
   saveDraft: (thesisFolder, relativePath, expectedModifiedAt, content) =>
     invokeOrThrow<WorkspaceInventory>("save_draft", {
       thesisFolder,

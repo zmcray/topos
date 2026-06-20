@@ -37,12 +37,14 @@ describe("Cicero stage context", () => {
     }
   });
 
-  it("loads draft context from the upstream premise, beats, proof, and active draft artifacts", () => {
+  it("loads draft context from the upstream premise, spine, proof, beats, research, and active draft artifacts", () => {
     const thesis = parseWorkspaceInventory(
       baseInventory([
-        file("operator/spine.md", "# Operator\n\n## Thesis Sentence\n\nOperators win because they compound judgment."),
-        file("operator/beats.md", "# Beats\n\n- First beat\n- Second beat"),
+        file("operator/premise.md", "# Operator\n\n## Thesis Line\n\nOperators win because they compound judgment."),
+        file("operator/spine.md", "# Spine\n\n## Argument Spine\n\nCadence compounds judgment."),
         file("operator/proof-dossier.md", "# Proof\n\n## Evidence\n\nThe receipts are here."),
+        file("operator/beats.md", "# Beats\n\n- First beat\n- Second beat"),
+        file("operator/research.md", "# Research\n\n## Red Team\n\nThe receipts need stronger sourcing."),
         file("operator/draft.md", "# Draft\n\nThe paper starts from operating cadence.")
       ])
     ).theses[0];
@@ -50,7 +52,7 @@ describe("Cicero stage context", () => {
     const context = buildCiceroStageContext(thesis, "draft");
 
     expect(context.stageLabel).toBe("Draft");
-    expect(context.contextInputs.map((input) => input.stage)).toEqual(["premise", "beats", "proof", "draft"]);
+    expect(context.contextInputs.map((input) => input.stage)).toEqual(["premise", "spine", "proof", "beats", "research", "draft"]);
     expect(context.missingInputs).toEqual([]);
     expect(context.contextInputs.find((input) => input.stage === "proof")?.excerpt).toContain("receipts");
   });
@@ -58,16 +60,18 @@ describe("Cicero stage context", () => {
   it("marks missing required upstream artifacts and changes next moves", () => {
     const thesis = parseWorkspaceInventory(
       baseInventory([
-        file("operator/spine.md", "# Operator\n\n## Thesis Sentence\n\nOperators win because they compound judgment."),
+        file("operator/premise.md", "# Operator\n\n## Thesis Line\n\nOperators win because they compound judgment."),
+        file("operator/spine.md", "# Spine\n\n## Argument Spine\n\nCadence compounds judgment."),
         file("operator/draft.md", "# Draft\n\nThe paper starts from operating cadence.")
       ])
     ).theses[0];
 
     const context = buildCiceroStageContext(thesis, "draft");
 
-    expect(context.missingInputs.map((input) => input.stage)).toEqual(["beats", "proof"]);
-    expect(context.nextMoves[0]).toContain("Beats");
+    expect(context.missingInputs.map((input) => input.stage)).toEqual(["proof", "beats", "research"]);
     expect(context.nextMoves[0]).toContain("Proof");
+    expect(context.nextMoves[0]).toContain("Beats");
+    expect(context.nextMoves[0]).toContain("Research");
   });
 
   it("keeps excerpts compact instead of dumping full markdown files", () => {
@@ -84,9 +88,11 @@ describe("Cicero stage context", () => {
   it("produces stage-specific help for beats, draft, and eval", () => {
     const thesis = parseWorkspaceInventory(
       baseInventory([
-        file("operator/spine.md", "# Operator\n\n## Thesis Sentence\n\nOperators win because they compound judgment."),
-        file("operator/beats.md", "# Beats\n\n- First beat\n- Second beat"),
+        file("operator/premise.md", "# Operator\n\n## Thesis Line\n\nOperators win because they compound judgment."),
+        file("operator/spine.md", "# Spine\n\n## Argument Spine\n\nCadence compounds judgment."),
         file("operator/proof-dossier.md", "# Proof\n\n## Evidence\n\nThe receipts are here."),
+        file("operator/beats.md", "# Beats\n\n- First beat\n- Second beat"),
+        file("operator/research.md", "# Research\n\n## Red Team\n\nThe receipts need stronger sourcing."),
         file("operator/draft.md", "# Draft\n\nThe paper starts from operating cadence."),
         file("operator/eval.md", "# Eval\n\n## Rubric\n\nPasses with caveats.")
       ])
@@ -121,7 +127,8 @@ describe("Cicero stage context", () => {
     const thesis = parseWorkspaceInventory(
       baseInventory([
         file("operator/capture.md", "# Capture\n\nA loose thought about operating cadence."),
-        file("operator/spine.md", "# Operator\n\n## Thesis Sentence\n\nOperators win because they compound judgment."),
+        file("operator/premise.md", "# Operator\n\n## Thesis Line\n\nOperators win because they compound judgment."),
+        file("operator/spine.md", "# Spine\n\n## Argument Spine\n\nCadence compounds judgment."),
         file("operator/beats.md", "# Beats\n\n- First beat")
       ])
     ).theses[0];
@@ -155,7 +162,8 @@ describe("Cicero stage context", () => {
   it("builds a stage-context chat turn that references roles and missing spine slots", () => {
     const thesis = parseWorkspaceInventory(
       baseInventory([
-        file("operator/spine.md", "# Operator\n\n## Thesis Sentence\n\nOperators win because they compound judgment."),
+        file("operator/premise.md", "# Operator\n\n## Thesis Line\n\nOperators win because they compound judgment."),
+        file("operator/spine.md", "# Spine\n\n## Argument Spine\n\nCadence compounds judgment."),
         file("operator/beats.md", "# Beats\n\n- First beat")
       ])
     ).theses[0];
