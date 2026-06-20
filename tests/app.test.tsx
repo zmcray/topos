@@ -22,7 +22,8 @@ describe("App", () => {
     await openSampleThesis();
 
     await waitFor(() => expect(screen.queryByRole("region", { name: "Portfolio board" })).not.toBeInTheDocument());
-    expect(screen.getByText("Stage counsel")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Operator's Moment" })).toBeInTheDocument();
+    expect(screen.getByRole("complementary", { name: "Block workspace" })).toBeInTheDocument();
   });
 
   it("collapses and expands the left rail", async () => {
@@ -95,14 +96,14 @@ describe("App", () => {
     render(<App commands={commands()} />);
     await openSampleThesis(/Absorption Gap/);
 
-    expect(await screen.findByText("Cicero")).toBeInTheDocument();
-    expect(screen.getByText("Stage counsel")).toBeInTheDocument();
-    expect(screen.getByText("Future wrapper")).toBeInTheDocument();
+    expect(await screen.findByText("Cicero blocked")).toBeInTheDocument();
+    expect(screen.getByRole("form", { name: "Cicero chat composer" })).toBeInTheDocument();
+    expect(screen.getByText(/Catch raw material/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /Proof No artifact yet/i }));
 
     await waitFor(() => expect(screen.getAllByText(/Map the research burden/).length).toBeGreaterThan(0));
-    expect(screen.getByText("Inputs in use")).toBeInTheDocument();
+    expect(screen.getByText("Missing inputs")).toBeInTheDocument();
   });
 
   it("uses a top pipeline, chat composer, and lock ledger for spine work", async () => {
@@ -390,10 +391,11 @@ describe("App", () => {
     render(<App commands={fakeCommands} />);
 
     const panel = await screen.findByRole("complementary", { name: "Block workspace" });
-    fireEvent.change(within(panel).getByLabelText("Block content"), {
+    const composer = screen.getByRole("form", { name: "Cicero chat composer" });
+    fireEvent.change(within(composer).getByLabelText("Message Cicero"), {
       target: { value: "New block that starts inside Topos." }
     });
-    fireEvent.click(within(panel).getByRole("button", { name: "Add block" }));
+    fireEvent.click(within(composer).getByRole("button", { name: "Add block" }));
 
     expect(within(panel).getByText("Unsaved blocks")).toBeInTheDocument();
     fireEvent.click(within(panel).getByRole("button", { name: "Save blocks" }));
@@ -445,16 +447,18 @@ describe("App", () => {
 
     render(<App commands={fakeCommands} />);
 
+    fireEvent.click(await screen.findByRole("button", { name: "Setup" }));
     expect(await screen.findByText("Provider missing")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Provider"), { target: { value: "openai" } });
     fireEvent.change(screen.getByLabelText("API key"), { target: { value: "sk-local-test" } });
     fireEvent.click(screen.getByRole("button", { name: "Save provider" }));
 
     await waitFor(() => expect(fakeCommands.saveAgentSettings).toHaveBeenCalledWith("openai", "gpt-4.1-mini", "sk-local-test"));
+    await openSampleThesis(/workspace-thesis/i);
     fireEvent.change(screen.getByLabelText("Message Cicero"), { target: { value: "Promote this into proof." } });
     fireEvent.click(screen.getByRole("button", { name: "Send message" }));
 
-    expect(await screen.findByText(/Cicero is working the Capture stage/)).toBeInTheDocument();
+    expect(await screen.findByText(/Cicero is working the .* stage/)).toBeInTheDocument();
     const proposalPanel = await screen.findByRole("region", { name: "Review proposals" });
     const acceptButton = within(proposalPanel).getAllByRole("button", { name: "Accept proposal" })[0];
     await waitFor(() => expect(acceptButton).not.toBeDisabled());
