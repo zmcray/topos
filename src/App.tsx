@@ -11,6 +11,7 @@ import {
   RotateCcw,
   Save,
   Send,
+  Settings,
   Sparkles,
   StickyNote,
   Unlock,
@@ -81,10 +82,12 @@ interface ChatMessage {
 }
 
 type BlockSaveStatus = "idle" | "dirty" | "saving" | "saved";
+type AppScreen = "workspace" | "cicero-setup";
 
 export function App({ commands = tauriCommands }: AppProps) {
   const [inventory, setInventory] = useState<WorkspaceInventory>(sampleInventory);
   const [appState, setAppState] = useState<AppState>({});
+  const [activeScreen, setActiveScreen] = useState<AppScreen>("workspace");
   const [selectedThesisId, setSelectedThesisId] = useState<string>();
   const [selectedStage, setSelectedStage] = useState<StageKey>("capture");
   const [railStageFilter, setRailStageFilter] = useState<StageKey | "all">("all");
@@ -234,6 +237,7 @@ export function App({ commands = tauriCommands }: AppProps) {
     try {
       const nextInventory = await commands.chooseWorkspace();
       setInventory(nextInventory);
+      setActiveScreen("workspace");
       setSelectedThesisId(undefined);
       setSelectedStage("capture");
       setAppState({ workspacePath: nextInventory.workspacePath });
@@ -289,6 +293,7 @@ export function App({ commands = tauriCommands }: AppProps) {
       const nextState = await commands.clearWorkspace();
       setAppState(nextState);
       setInventory(sampleInventory);
+      setActiveScreen("workspace");
       setSelectedThesisId(undefined);
       setSelectedStage("capture");
     } catch (caught) {
@@ -299,15 +304,21 @@ export function App({ commands = tauriCommands }: AppProps) {
   }
 
   async function selectThesis(thesis: Thesis) {
+    setActiveScreen("workspace");
     setSelectedThesisId(thesis.id);
     setSelectedStage(thesis.currentStage);
     setAppState(await commands.saveSelection(thesis.id, thesis.currentStage));
   }
 
   async function showHome() {
+    setActiveScreen("workspace");
     setSelectedThesisId(undefined);
     setSelectedStage("capture");
     setAppState(await commands.saveSelection(undefined, undefined));
+  }
+
+  function showCiceroSetup() {
+    setActiveScreen("cicero-setup");
   }
 
   async function selectStage(stage: StageKey) {
@@ -586,6 +597,15 @@ export function App({ commands = tauriCommands }: AppProps) {
               </button>
               <button
                 type="button"
+                onClick={showCiceroSetup}
+                title="Cicero setup"
+                aria-current={activeScreen === "cicero-setup" ? "page" : undefined}
+              >
+                <Settings size={16} />
+                Setup
+              </button>
+              <button
+                type="button"
                 className="icon-button"
                 onClick={refreshWorkspace}
                 title="Refresh workspace scan"
@@ -628,7 +648,20 @@ export function App({ commands = tauriCommands }: AppProps) {
       </aside>
 
       <section className="workspace">
-        {selectedThesis ? (
+        {activeScreen === "cicero-setup" ? (
+          <CiceroSetupScreen
+            providerState={ciceroProviderState}
+            provider={ciceroProvider}
+            model={ciceroModel}
+            apiKey={ciceroApiKey}
+            settingsStatus={ciceroSettingsStatus}
+            settingsError={ciceroSettingsError}
+            onProviderChange={setCiceroProvider}
+            onModelChange={setCiceroModel}
+            onApiKeyChange={setCiceroApiKey}
+            onSaveSettings={() => void saveCiceroSettings()}
+          />
+        ) : selectedThesis ? (
           <section className="selected-workspace">
             <SelectedThesisMasthead thesis={selectedThesis} selectedStage={selectedStage} />
             <StagePipeline thesis={selectedThesis} selectedStage={selectedStage} onSelect={(stage) => void selectStage(stage)} />
@@ -669,6 +702,7 @@ export function App({ commands = tauriCommands }: AppProps) {
                     error={ciceroError}
                     isStreaming={isCiceroStreaming}
                     onSend={sendCiceroMessage}
+                    onCreateBlock={createBlock}
                     onAcceptProposal={(proposal) => void acceptCiceroProposal(proposal)}
                     onRejectProposal={rejectCiceroProposal}
                   />
@@ -687,7 +721,6 @@ export function App({ commands = tauriCommands }: AppProps) {
                         saveStatus={blockSaveStatus}
                         error={blockSaveError}
                         onSelectBlock={setSelectedBlockId}
-                        onCreateBlock={createBlock}
                         onUpdateBlock={updateBlock}
                         onSaveBlocks={() => void saveBlocks()}
                       />
@@ -695,21 +728,6 @@ export function App({ commands = tauriCommands }: AppProps) {
                   </>
                 ) : (
                   <>
-                    {ciceroContext ? (
-                      <CiceroPanel
-                        context={ciceroContext}
-                        providerState={ciceroProviderState}
-                        provider={ciceroProvider}
-                        model={ciceroModel}
-                        apiKey={ciceroApiKey}
-                        settingsStatus={ciceroSettingsStatus}
-                        settingsError={ciceroSettingsError}
-                        onProviderChange={setCiceroProvider}
-                        onModelChange={setCiceroModel}
-                        onApiKeyChange={setCiceroApiKey}
-                        onSaveSettings={() => void saveCiceroSettings()}
-                      />
-                    ) : null}
                     {selectedStage === "eval" ? <VoiceRulesPanel harness={voiceRulesHarness} title="Eval voice signal" /> : null}
                     {blockWorkspace ? (
                       <BlockWorkspacePanel
@@ -719,7 +737,6 @@ export function App({ commands = tauriCommands }: AppProps) {
                         saveStatus={blockSaveStatus}
                         error={blockSaveError}
                         onSelectBlock={setSelectedBlockId}
-                        onCreateBlock={createBlock}
                         onUpdateBlock={updateBlock}
                         onSaveBlocks={() => void saveBlocks()}
                       />
@@ -879,6 +896,7 @@ function StageChatPanel({
   error,
   isStreaming,
   onSend,
+  onCreateBlock,
   onAcceptProposal,
   onRejectProposal
 }: {
@@ -891,6 +909,7 @@ function StageChatPanel({
   error?: AppError;
   isStreaming: boolean;
   onSend(message: string): void;
+  onCreateBlock(input: { stage: BlockEditStage; argumentRole: ArgumentRole; spineSlot?: SpineSlotKey; content: string }): void;
   onAcceptProposal(proposal: CiceroActionProposal): void;
   onRejectProposal(proposal: CiceroActionProposal): void;
 }) {
@@ -992,6 +1011,7 @@ function StageChatPanel({
         disabled={isStreaming || providerState.status === "blocked"}
         statusLabel={providerState.status === "blocked" ? "Configure Cicero provider" : "Cicero · local context"}
         onSend={onSend}
+        onCreateBlock={onCreateBlock}
       />
     </article>
   );
@@ -1001,14 +1021,42 @@ function ChatComposer({
   selectedStage,
   disabled,
   statusLabel,
-  onSend
+  onSend,
+  onCreateBlock
 }: {
   selectedStage: StageKey;
   disabled?: boolean;
   statusLabel: string;
   onSend(message: string): void;
+  onCreateBlock?(input: { stage: BlockEditStage; argumentRole: ArgumentRole; spineSlot?: SpineSlotKey; content: string }): void;
 }) {
   const [message, setMessage] = useState("");
+  const initialStage = isEditableStage(selectedStage) ? selectedStage : "capture";
+  const [captureStage, setCaptureStage] = useState<BlockEditStage>(initialStage);
+  const [captureRole, setCaptureRole] = useState<ArgumentRole>(defaultRoleForStage(initialStage));
+  const [captureSpineSlot, setCaptureSpineSlot] = useState<SpineSlotKey | "">("");
+
+  useEffect(() => {
+    setCaptureStage(initialStage);
+    setCaptureRole(defaultRoleForStage(initialStage));
+    setCaptureSpineSlot("");
+  }, [initialStage]);
+
+  const trimmedMessage = message.trim();
+  const inputDisabled = Boolean(disabled && !onCreateBlock);
+  const canSend = Boolean(trimmedMessage) && !disabled;
+  const canCaptureBlock = Boolean(trimmedMessage) && Boolean(onCreateBlock) && !inputDisabled;
+
+  function captureBlock() {
+    if (!trimmedMessage || !onCreateBlock) return;
+    onCreateBlock({
+      stage: captureStage,
+      argumentRole: captureRole,
+      spineSlot: captureSpineSlot || undefined,
+      content: trimmedMessage
+    });
+    setMessage("");
+  }
 
   return (
     <form
@@ -1016,9 +1064,8 @@ function ChatComposer({
       aria-label="Cicero chat composer"
       onSubmit={(event) => {
         event.preventDefault();
-        const next = message.trim();
-        if (!next || disabled) return;
-        onSend(next);
+        if (!canSend) return;
+        onSend(trimmedMessage);
         setMessage("");
       }}
     >
@@ -1028,13 +1075,72 @@ function ChatComposer({
         rows={3}
         value={message}
         onChange={(event) => setMessage(event.currentTarget.value)}
-        disabled={disabled}
+        disabled={inputDisabled}
       />
+      {onCreateBlock ? (
+        <div className="composer-capture-controls" aria-label="Block capture metadata">
+          <label>
+            <span>Stage</span>
+            <select
+              aria-label="Block stage"
+              value={captureStage}
+              onChange={(event) => {
+                const stage = event.currentTarget.value as BlockEditStage;
+                setCaptureStage(stage);
+                setCaptureRole(defaultRoleForStage(stage));
+              }}
+            >
+              {BLOCK_EDIT_STAGES.map((stage) => (
+                <option key={stage} value={stage}>
+                  {STAGE_LABELS[stage]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <span>Role</span>
+            <select
+              aria-label="Argument role"
+              value={captureRole}
+              onChange={(event) => setCaptureRole(event.currentTarget.value as ArgumentRole)}
+            >
+              {ARGUMENT_ROLES.map((role) => (
+                <option key={role} value={role}>
+                  {ARGUMENT_ROLE_LABELS[role]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <span>Spine</span>
+            <select
+              aria-label="Spine slot"
+              value={captureSpineSlot}
+              onChange={(event) => setCaptureSpineSlot(event.currentTarget.value as SpineSlotKey | "")}
+            >
+              <option value="">Unlinked</option>
+              {SPINE_SLOT_KEYS.map((slot) => (
+                <option key={slot} value={slot}>
+                  {SPINE_SLOT_LABELS[slot]}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      ) : null}
       <div className="composer-actions">
         <span>{statusLabel}</span>
-        <button type="submit" className="send-button" aria-label="Send message" disabled={disabled || !message.trim()}>
-          <Send size={18} />
-        </button>
+        <div className="composer-button-group">
+          {onCreateBlock ? (
+            <button type="button" className="composer-capture-button" onClick={captureBlock} disabled={!canCaptureBlock}>
+              <Plus size={16} />
+              Add block
+            </button>
+          ) : null}
+          <button type="submit" className="send-button" aria-label="Send message" disabled={!canSend}>
+            <Send size={18} />
+          </button>
+        </div>
       </div>
     </form>
   );
@@ -1088,7 +1194,6 @@ function BlockWorkspacePanel({
   saveStatus,
   error,
   onSelectBlock,
-  onCreateBlock,
   onUpdateBlock,
   onSaveBlocks
 }: {
@@ -1098,7 +1203,6 @@ function BlockWorkspacePanel({
   saveStatus: BlockSaveStatus;
   error?: AppError;
   onSelectBlock(blockId: string): void;
-  onCreateBlock(input: { stage: BlockEditStage; argumentRole: ArgumentRole; spineSlot?: SpineSlotKey; content: string }): void;
   onUpdateBlock(blockId: string, input: { stage?: BlockEditStage; argumentRole?: ArgumentRole; spineSlot?: SpineSlotKey; content?: string }): void;
   onSaveBlocks(): void;
 }) {
@@ -1107,11 +1211,6 @@ function BlockWorkspacePanel({
     return counts;
   }, new Map());
   const roles = Array.from(roleCounts.entries()).sort(([a], [b]) => ARGUMENT_ROLE_LABELS[a].localeCompare(ARGUMENT_ROLE_LABELS[b]));
-  const initialStage = isEditableStage(selectedStage) ? selectedStage : "capture";
-  const [newStage, setNewStage] = useState<BlockEditStage>(initialStage);
-  const [newRole, setNewRole] = useState<ArgumentRole>(defaultRoleForStage(initialStage));
-  const [newSpineSlot, setNewSpineSlot] = useState<SpineSlotKey | "">("");
-  const [newContent, setNewContent] = useState("");
   const visibleBlocks = workspace.blocks.slice(0, 10);
   const diagnostics = workspace.diagnostics.slice(0, 4);
   const completeness = workspace.spine.completeness;
@@ -1165,77 +1264,6 @@ function BlockWorkspacePanel({
           <small>diagnostics</small>
         </span>
       </div>
-
-      <form
-        className="block-create-form"
-        aria-label="Create block"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (!newContent.trim()) return;
-          onCreateBlock({
-            stage: newStage,
-            argumentRole: newRole,
-            spineSlot: newSpineSlot || undefined,
-            content: newContent
-          });
-          setNewContent("");
-        }}
-      >
-        <label>
-          <span>Stage</span>
-          <select
-            aria-label="Block stage"
-            value={newStage}
-            onChange={(event) => {
-              const stage = event.currentTarget.value as BlockEditStage;
-              setNewStage(stage);
-              setNewRole(defaultRoleForStage(stage));
-            }}
-          >
-            {BLOCK_EDIT_STAGES.map((stage) => (
-              <option key={stage} value={stage}>
-                {STAGE_LABELS[stage]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          <span>Role</span>
-          <select aria-label="Argument role" value={newRole} onChange={(event) => setNewRole(event.currentTarget.value as ArgumentRole)}>
-            {ARGUMENT_ROLES.map((role) => (
-              <option key={role} value={role}>
-                {ARGUMENT_ROLE_LABELS[role]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          <span>Spine</span>
-          <select
-            aria-label="Spine slot"
-            value={newSpineSlot}
-            onChange={(event) => setNewSpineSlot(event.currentTarget.value as SpineSlotKey | "")}
-          >
-            <option value="">Unlinked</option>
-            {SPINE_SLOT_KEYS.map((slot) => (
-              <option key={slot} value={slot}>
-                {SPINE_SLOT_LABELS[slot]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <textarea
-          aria-label="Block content"
-          placeholder="Capture a claim, beat, receipt, objection, or draft move..."
-          value={newContent}
-          onChange={(event) => setNewContent(event.currentTarget.value)}
-          rows={3}
-        />
-        <button type="submit" className="primary-action" disabled={!newContent.trim()}>
-          <Plus size={15} />
-          Add block
-        </button>
-      </form>
 
       <section className="block-role-cloud" aria-label="Argument roles">
         {roles.length ? (
@@ -1700,8 +1728,7 @@ function PortfolioOverview({ workspace }: { workspace: ParsedWorkspace }) {
   );
 }
 
-function CiceroPanel({
-  context,
+function CiceroSetupScreen({
   providerState,
   provider,
   model,
@@ -1713,7 +1740,6 @@ function CiceroPanel({
   onApiKeyChange,
   onSaveSettings
 }: {
-  context: CiceroStageContext;
   providerState: CiceroProviderState;
   provider: string;
   model: string;
@@ -1726,25 +1752,27 @@ function CiceroPanel({
   onSaveSettings(): void;
 }) {
   return (
-    <aside className="cicero-panel" aria-label="Cicero">
-      <div className="section-heading">
-        <span className="eyebrow">Cicero</span>
-        <h2>Stage counsel</h2>
-      </div>
-      <p className="cicero-mission">{context.mission}</p>
+    <section className="setup-workspace" aria-label="Cicero setup">
+      <header className="setup-hero">
+        <div>
+          <span className="eyebrow">Setup</span>
+          <h1>Cicero provider</h1>
+          <p>Configure the local provider used by live stage counsel. The working surface only shows provider status.</p>
+        </div>
+        <div className={`provider-state ${providerState.status}`}>
+          <strong>{providerState.status === "configured" ? "Provider configured" : "Provider missing"}</strong>
+          <span>{providerState.message}</span>
+        </div>
+      </header>
 
       <form
-        className="provider-settings"
+        className="provider-settings setup-provider-card"
         aria-label="Cicero provider settings"
         onSubmit={(event) => {
           event.preventDefault();
           onSaveSettings();
         }}
       >
-        <div className={`provider-state ${providerState.status}`}>
-          <strong>{providerState.status === "configured" ? "Provider configured" : "Provider missing"}</strong>
-          <span>{providerState.message}</span>
-        </div>
         <label>
           <span>Provider</span>
           <input aria-label="Provider" value={provider} placeholder="openai" onChange={(event) => onProviderChange(event.currentTarget.value)} />
@@ -1777,47 +1805,7 @@ function CiceroPanel({
           </div>
         ) : null}
       </form>
-
-      <div className="context-block">
-        <h3>Inputs in use</h3>
-        <ul className="input-list">
-          {context.contextInputs.map((input) => (
-            <li key={input.stage} className={input.present ? "input-row present" : "input-row missing"}>
-              <span>
-                <strong>{input.label}</strong>
-                <small>{input.relativePath ?? "Missing artifact"}</small>
-              </span>
-              {input.excerpt ? <p>{input.excerpt}</p> : null}
-            </li>
-          ))}
-        </ul>
-      </div>
-
-      {context.missingInputs.length ? (
-        <div className="context-block">
-          <h3>Missing inputs</h3>
-          <ul>
-            {context.missingInputs.map((input) => (
-              <li key={input.stage}>{input.action}</li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-
-      <div className="context-block">
-        <h3>Next moves</h3>
-        <ul>
-          {context.nextMoves.map((move) => (
-            <li key={move}>{move}</li>
-          ))}
-        </ul>
-      </div>
-
-      <div className="context-block">
-        <h3>Future wrapper</h3>
-        <p>{context.wrapperHook}</p>
-      </div>
-    </aside>
+    </section>
   );
 }
 
