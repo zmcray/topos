@@ -55,6 +55,16 @@ export interface StageReviewReason {
   upstreamModifiedAt: number;
   downstreamPath?: string;
   downstreamModifiedAt: number;
+  impacts: StageReviewImpact[];
+}
+
+export interface StageReviewImpact {
+  id: string;
+  targetLabel: string;
+  line?: number;
+  lineEnd?: number;
+  snippet: string;
+  matchedTerms: string[];
 }
 
 export interface StageReviewState {
@@ -315,6 +325,7 @@ function applyStageReviewState(stageArtifacts: StageArtifact[]) {
           upstreamLabel: upstream.label,
           upstreamModifiedAt: upstream.modifiedAt,
           downstreamModifiedAt,
+          impacts: deriveSemanticImpacts(upstream, artifact),
           ...(upstream.relativePath ? { upstreamPath: upstream.relativePath } : {}),
           ...(artifact.relativePath ? { downstreamPath: artifact.relativePath } : {})
         }
@@ -323,6 +334,163 @@ function applyStageReviewState(stageArtifacts: StageArtifact[]) {
 
     artifact.review = reasons.length ? { status: "needs-review", reasons } : CURRENT_REVIEW_STATE;
   }
+}
+
+interface ReviewTarget {
+  id: string;
+  targetLabel: string;
+  line?: number;
+  lineEnd?: number;
+  content: string;
+}
+
+function deriveSemanticImpacts(upstream: StageArtifact, downstream: StageArtifact): StageReviewImpact[] {
+  const upstreamTerms = extractSemanticTerms([upstream.title, upstream.content].filter(Boolean).join(" "));
+  if (upstreamTerms.size < 3) return [];
+
+  const scored = extractReviewTargets(downstream)
+    .map((target) => {
+      const targetTerms = extractSemanticTerms([target.targetLabel, target.content].join(" "));
+      const matchedTerms = [...targetTerms].filter((term) => upstreamTerms.has(term));
+      return { target, matchedTerms, score: matchedTerms.length };
+    })
+    .filter(({ score }) => score >= 2)
+    .sort((a, b) => b.score - a.score || (a.target.line ?? 0) - (b.target.line ?? 0))
+    .slice(0, 4);
+
+  return scored.map(({ target, matchedTerms }) => ({
+    id: target.id,
+    targetLabel: target.targetLabel,
+    ...(target.line ? { line: target.line } : {}),
+    ...(target.lineEnd ? { lineEnd: target.lineEnd } : {}),
+    snippet: compactSnippet(stripMarkdown(target.content)) ?? target.targetLabel,
+    matchedTerms: matchedTerms.slice(0, 8)
+  }));
+}
+
+function extractReviewTargets(artifact: StageArtifact): ReviewTarget[] {
+  const content = artifact.content ?? "";
+  if (!content.trim()) return [];
+
+  if (artifact.stage === "beats") {
+    const beatTargets = extractBulletTargets(content);
+    if (beatTargets.length) return beatTargets;
+  }
+
+  const sectionTargets = extractSectionTargets(content);
+  if (sectionTargets.length) return sectionTargets;
+
+  return extractParagraphTargets(content);
+}
+
+function extractBulletTargets(content: string): ReviewTarget[] {
+  const targets: ReviewTarget[] = [];
+  for (const [index, line] of content.split(/\r?\n/).entries()) {
+    const trimmed = line.trim();
+    if (!/^[-*]\s+/.test(trimmed) && !/^\d+\.\s+/.test(trimmed)) continue;
+    const beatNumber = targets.length + 1;
+    targets.push({
+      id: `beat-${beatNumber}`,
+      targetLabel: `Beat ${beatNumber}`,
+      line: index + 1,
+      lineEnd: index + 1,
+      content: trimmed.replace(/^([-*]|\d+\.)\s+/, "")
+    });
+  }
+  return targets;
+}
+
+function extractSectionTargets(content: string): ReviewTarget[] {
+  const targets: ReviewTarget[] = [];
+  let current: { heading: string; line: number; body: string[] } | undefined;
+  const lines = content.split(/\r?\n/);
+
+  for (const [index, line] of lines.entries()) {
+    const heading = /^(#{1,6})\s+(.+)$/.exec(line.trim());
+    if (heading) {
+      pushReviewSectionTarget(targets, current, index);
+      current = { heading: heading[2].trim(), line: index + 1, body: [] };
+      continue;
+    }
+    current?.body.push(line);
+  }
+  pushReviewSectionTarget(targets, current, lines.length);
+
+  return targets.filter((target) => !isStructuralTitle(target.targetLabel) || extractSemanticTerms(target.content).size >= 3);
+}
+
+function pushReviewSectionTarget(
+  targets: ReviewTarget[],
+  section: { heading: string; line: number; body: string[] } | undefined,
+  endLineIndex: number
+) {
+  if (!section) return;
+  const content = section.body.join("\n").trim();
+  if (!content) return;
+  targets.push({
+    id: `section-${slugify(section.heading)}-${section.line}`,
+    targetLabel: section.heading,
+    line: section.line,
+    lineEnd: Math.max(section.line, endLineIndex),
+    content
+  });
+}
+
+function extractParagraphTargets(content: string): ReviewTarget[] {
+  return content
+    .split(/\n{2,}/)
+    .map((paragraph, index) => ({ paragraph: paragraph.trim(), index }))
+    .filter(({ paragraph }) => paragraph && !/^#{1,6}\s+/.test(paragraph))
+    .map(({ paragraph, index }) => ({
+      id: `paragraph-${index + 1}`,
+      targetLabel: `Paragraph ${index + 1}`,
+      content: paragraph
+    }));
+}
+
+const SEMANTIC_STOP_WORDS = new Set([
+  "about",
+  "after",
+  "again",
+  "against",
+  "because",
+  "before",
+  "being",
+  "between",
+  "could",
+  "draft",
+  "evidence",
+  "from",
+  "have",
+  "into",
+  "more",
+  "needs",
+  "operator",
+  "operators",
+  "paper",
+  "proof",
+  "should",
+  "stage",
+  "that",
+  "their",
+  "there",
+  "these",
+  "they",
+  "this",
+  "through",
+  "with",
+  "would"
+]);
+
+function extractSemanticTerms(value: string): Set<string> {
+  return new Set(
+    stripMarkdown(value)
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .map((term) => term.trim())
+      .filter((term) => term.length >= 4)
+      .filter((term) => !SEMANTIC_STOP_WORDS.has(term))
+  );
 }
 
 function isDecisionFile(file: WorkspaceFile): boolean {

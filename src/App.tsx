@@ -2138,5 +2138,7 @@ function formatStageReviewSummary(artifact: Thesis["stageArtifacts"][number]): s
   const firstReason = artifact.review.reasons[0];
   if (!firstReason) return "Needs review";
   const suffix = artifact.review.reasons.length > 1 ? ` +${artifact.review.reasons.length - 1}` : "";
-  return `${firstReason.upstreamLabel} changed after ${artifact.label}${suffix}`;
+  const firstImpact = firstReason.impacts[0];
+  const impactCopy = firstImpact ? `; review ${firstImpact.targetLabel}` : "";
+  return `${firstReason.upstreamLabel} changed after ${artifact.label}${impactCopy}${suffix}`;
 }

@@ -153,6 +153,35 @@ describe("App", () => {
     expect(screen.getByLabelText("Draft markdown")).toBeEnabled();
   });
 
+  it("names the likely impacted downstream target in review summaries", async () => {
+    const fakeCommands = commands({
+      loadAppState: vi.fn().mockResolvedValue({
+        workspacePath: "/tmp/topos",
+        lastThesisId: "workspace-thesis",
+        lastStage: "beats"
+      }),
+      scanWorkspace: vi.fn().mockResolvedValue(
+        inventoryWithFiles([
+          file(
+            "workspace-thesis/spine.md",
+            "# Spine\n\n## Thesis Sentence\n\nOperators win because acquisition discipline compounds judgment.",
+            60
+          ),
+          file(
+            "workspace-thesis/beats.md",
+            "# Beats\n\n- Acquisition discipline compounds judgment\n- Brand awareness changes top-of-funnel recall",
+            40
+          )
+        ])
+      )
+    });
+
+    render(<App commands={fakeCommands} />);
+
+    expect(await screen.findByRole("article", { name: "Beats workspace" })).toBeInTheDocument();
+    expect(screen.getAllByText(/Spine changed after Beats; review Beat 1/).length).toBeGreaterThan(0);
+  });
+
   it("renders the draft canvas and saves draft changes through the command boundary", async () => {
     const initial = inventoryFor("workspace-thesis", "# Draft\n\nOpening line.", "draft.md", 42);
     const saved = inventoryFor("workspace-thesis", "# Draft\n\nOpening line.\n\nNext line.", "draft.md", 43);
@@ -169,6 +198,7 @@ describe("App", () => {
     render(<App commands={fakeCommands} />);
 
     const editor = await screen.findByLabelText("Draft markdown");
+    await waitFor(() => expect(editor).toHaveValue("# Draft\n\nOpening line."));
     fireEvent.change(editor, { target: { value: "# Draft\n\nOpening line.\n\nNext line." } });
 
     expect(screen.getByText("Unsaved")).toBeInTheDocument();
