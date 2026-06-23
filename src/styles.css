@@ -329,7 +329,8 @@ summary:focus-visible,
 }
 
 .thesis-review-line,
-.card-review-flag {
+.card-review-flag,
+.card-overlap-flag {
   color: #d0a036 !important;
   font-weight: 800 !important;
 }
@@ -705,6 +706,21 @@ summary:focus-visible,
   border-radius: 999px;
   color: #e2c36c;
   background: rgba(208, 160, 54, 0.12);
+  font-size: 0.68rem;
+  text-transform: uppercase;
+}
+
+.thesis-card .card-overlap-flag {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 22px;
+  padding: 0 7px;
+  border: 1px solid rgba(102, 133, 174, 0.48);
+  border-radius: 999px;
+  color: #b9c9e7 !important;
+  background: rgba(90, 119, 156, 0.16);
   font-size: 0.68rem;
   text-transform: uppercase;
 }

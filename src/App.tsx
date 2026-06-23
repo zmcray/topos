@@ -67,6 +67,7 @@ import {
   type VoiceLearningLoop,
   type VoiceRulesHarness
 } from "./domain/rules";
+import { buildThesisOverlaps, type ThesisOverlap } from "./domain/overlap";
 import { STAGE_LABELS, STAGES, type ParsedWorkspace, type StageKey, type Thesis, parseWorkspaceInventory } from "./domain/topos";
 import type { AppState, ScanDiagnostic, WorkspaceInventory } from "./domain/scan";
 import { type ToposCommands, tauriCommands } from "./tauri";
@@ -1783,6 +1784,7 @@ function PortfolioBoard({
   selectedThesisId?: string;
   onSelect(thesis: Thesis): void | Promise<void>;
 }) {
+  const overlaps = buildThesisOverlaps(workspace.theses);
   return (
     <section className="board" aria-label="Portfolio board">
       {STAGES.map((stage) => {
@@ -1795,18 +1797,13 @@ function PortfolioBoard({
             </header>
             <div className="card-stack">
               {theses.map((thesis) => (
-                <button
-                  type="button"
+                <ThesisCard
                   key={thesis.id}
-                  className={thesis.id === selectedThesisId ? "thesis-card selected" : "thesis-card"}
-                  onClick={() => void onSelect(thesis)}
-                >
-                  <strong>{thesis.title}</strong>
-                  <span>{thesis.completedStages.length}/{STAGES.length} stages</span>
-                  {needsReviewCount(thesis) ? <span className="card-review-flag">Needs review</span> : null}
-                  <small className="thesis-card-folder">{thesis.folder}</small>
-                  <small>{thesis.resumeContext.contextSignal}</small>
-                </button>
+                  thesis={thesis}
+                  selected={thesis.id === selectedThesisId}
+                  overlap={overlaps.byThesisId.get(thesis.id)?.[0]}
+                  onSelect={onSelect}
+                />
               ))}
               {!theses.length ? <div className="empty-column-state">No theses</div> : null}
             </div>
@@ -1814,6 +1811,33 @@ function PortfolioBoard({
         );
       })}
     </section>
+  );
+}
+
+function ThesisCard({
+  thesis,
+  selected,
+  overlap,
+  onSelect
+}: {
+  thesis: Thesis;
+  selected: boolean;
+  overlap?: ThesisOverlap;
+  onSelect(thesis: Thesis): void | Promise<void>;
+}) {
+  return (
+    <button type="button" className={selected ? "thesis-card selected" : "thesis-card"} onClick={() => void onSelect(thesis)}>
+      <strong>{thesis.title}</strong>
+      <span>{thesis.completedStages.length}/{STAGES.length} stages</span>
+      {needsReviewCount(thesis) ? <span className="card-review-flag">Needs review</span> : null}
+      {overlap ? (
+        <span className="card-overlap-flag">
+          Overlaps {overlap.otherTitle}: {overlap.sharedConcepts.slice(0, 3).join(", ")}
+        </span>
+      ) : null}
+      <small className="thesis-card-folder">{thesis.folder}</small>
+      <small>{thesis.resumeContext.contextSignal}</small>
+    </button>
   );
 }
 

@@ -171,3 +171,18 @@ What the plan missed:
 New pattern:
 
 - For self-improving writing behavior, derive suggestions from approved local decisions, show them for inspection, and only persist standing rules through an explicit apply action.
+
+## 2026-06-23 — MCR-276 Overlap Detection
+
+What worked:
+
+- Keeping overlap detection as a pure domain index made it easy to test related and sparse portfolios without touching app state, network calls, or persistence.
+- Showing the strongest overlap on thesis cards made conceptual collision visible while preserving the board's stage/status scan pattern.
+
+What the plan missed:
+
+- The app test should assert the user-visible overlap signal and stable concepts, not the full sorted badge phrase; the domain test owns exact concept evidence.
+
+New pattern:
+
+- For portfolio intelligence, compute deterministic derived indexes from scanned markdown and expose readable evidence first; avoid hidden graph stores until the user actually needs cross-thesis workflow actions.
