@@ -462,10 +462,7 @@ function createBlock(
   }
 ): StageBlock {
   const sourceKey = [artifact.relativePath ?? artifact.stage, input.heading, input.beatId, input.order].filter(Boolean).join(":");
-  const status =
-    artifact.review.status === "needs-review"
-      ? "needs-review"
-      : (input.status ?? (input.confidence === "low" ? "needs-review" : artifact.exists ? "locked" : "working"));
+  const status = deriveBlockStatus(artifact, input);
 
   return {
     id: input.id ?? `block-${slugify(thesis.id)}-${artifact.stage}-${input.role}-${slugify(sourceKey)}`,
@@ -489,6 +486,59 @@ function createBlock(
     beatId: input.beatId,
     updatedAt: artifact.modifiedAt ? new Date(artifact.modifiedAt).toISOString() : undefined
   };
+}
+
+function deriveBlockStatus(
+  artifact: StageArtifact,
+  input: {
+    status?: BlockStatus;
+    confidence: BlockConfidence;
+    heading?: string;
+    headingPath?: string[];
+    line?: number;
+    lineEnd?: number;
+    beatId?: string;
+    content: string;
+  }
+): BlockStatus {
+  const defaultStatus = input.status ?? (input.confidence === "low" ? "needs-review" : artifact.exists ? "locked" : "working");
+  if (artifact.review.status !== "needs-review") return defaultStatus;
+
+  const impacts = artifact.review.reasons.flatMap((reason) => reason.impacts);
+  if (!impacts.length) return "needs-review";
+
+  return impacts.some((impact) => blockMatchesImpact(input, impact)) ? "needs-review" : defaultStatus;
+}
+
+function blockMatchesImpact(
+  block: {
+    heading?: string;
+    headingPath?: string[];
+    line?: number;
+    lineEnd?: number;
+    beatId?: string;
+    content: string;
+  },
+  impact: StageArtifact["review"]["reasons"][number]["impacts"][number]
+): boolean {
+  if (block.beatId && block.beatId === impact.id) return true;
+
+  const blockStart = block.line;
+  const blockEnd = block.lineEnd ?? block.line;
+  if (blockStart && impact.line) {
+    const impactEnd = impact.lineEnd ?? impact.line;
+    if (blockStart <= impactEnd && (blockEnd ?? blockStart) >= impact.line) return true;
+  }
+
+  const headingPath = [block.heading, ...(block.headingPath ?? [])].filter(Boolean).map((value) => normalize(value ?? ""));
+  if (headingPath.includes(normalize(impact.targetLabel))) return true;
+
+  const blockText = normalize(block.content);
+  const impactText = normalize(impact.snippet);
+  if (impactText && (blockText.includes(impactText) || impactText.includes(blockText))) return true;
+
+  const matchedTerms = impact.matchedTerms.filter((term) => blockText.includes(term));
+  return matchedTerms.length >= 2;
 }
 
 export function buildArgumentSpine(thesisId: string, blocks: StageBlock[]): ArgumentSpine {

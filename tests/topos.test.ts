@@ -241,6 +241,66 @@ describe("parseWorkspaceInventory", () => {
     expect(draft?.review.reasons.map((reason) => reason.upstreamStage)).toEqual(["spine", "beats"]);
   });
 
+  it("identifies the specific stale beat likely affected by a newer upstream artifact", () => {
+    const parsed = parseWorkspaceInventory(
+      baseInventory([
+        file(
+          "alpha/spine.md",
+          "# Spine\n\n## Thesis Sentence\n\nOperators win because cadence compounds judgment and acquisition discipline.",
+          60
+        ),
+        file(
+          "alpha/beats.md",
+          "# Beats\n\n- Acquisition discipline compounds judgment\n- Brand awareness changes the top of funnel",
+          40
+        )
+      ])
+    );
+
+    const beats = parsed.theses[0].stageArtifacts.find((artifact) => artifact.stage === "beats");
+    const reason = beats?.review.reasons[0];
+
+    expect(beats?.review.status).toBe("needs-review");
+    expect(reason?.impacts).toEqual([
+      expect.objectContaining({
+        id: "beat-1",
+        targetLabel: "Beat 1",
+        line: 3,
+        snippet: "Acquisition discipline compounds judgment"
+      })
+    ]);
+    expect(reason?.impacts[0]?.matchedTerms).toEqual(expect.arrayContaining(["acquisition", "discipline", "judgment"]));
+  });
+
+  it("identifies stale downstream sections when a newer upstream artifact overlaps semantically", () => {
+    const parsed = parseWorkspaceInventory(
+      baseInventory([
+        file(
+          "alpha/beats.md",
+          "# Beats\n\n- Acquisition discipline compounds judgment through repeated handoffs",
+          60
+        ),
+        file(
+          "alpha/proof.md",
+          "# Proof\n\n## Acquisition Evidence\n\nRepeated handoffs improve acquisition discipline.\n\n## Brand Evidence\n\nAwareness improves top-of-funnel recall.",
+          40
+        )
+      ])
+    );
+
+    const proof = parsed.theses[0].stageArtifacts.find((artifact) => artifact.stage === "proof");
+    const reason = proof?.review.reasons.find((candidate) => candidate.upstreamStage === "beats");
+
+    expect(proof?.review.status).toBe("needs-review");
+    expect(reason?.impacts).toEqual([
+      expect.objectContaining({
+        targetLabel: "Acquisition Evidence",
+        line: 3,
+        snippet: "Repeated handoffs improve acquisition discipline."
+      })
+    ]);
+  });
+
   it("keeps downstream artifacts current when they are newer than upstream artifacts", () => {
     const parsed = parseWorkspaceInventory(
       baseInventory([

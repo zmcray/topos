@@ -141,3 +141,18 @@ What the plan missed:
 New pattern:
 
 - For stage-level propagation, attach review state to `StageArtifact` and let downstream derived models consume it, with missing timestamps treated as no dirty comparison rather than a false-positive warning.
+
+## 2026-06-23 — MCR-274 Smart Semantic Propagation
+
+What worked:
+
+- Layering semantic impact targets onto the existing timestamp dirty flag kept stale-state detection conservative while making the review work more specific.
+- Using deterministic markdown bullets, headings, line ranges, and token overlap made semantic propagation testable without introducing an LLM dependency or a hidden store.
+
+What the plan missed:
+
+- Existing app tests could observe the draft editor before its load effect settled; waiting for the loaded draft value made the save test match the UI's actual async boundary.
+
+New pattern:
+
+- For semantic review features, keep the coarse stage-level dirty flag as the fallback and add optional narrowed impacts that downstream block/UI models can consume when confidence is high enough.

@@ -52,6 +52,8 @@ M2 Yours implemented and in review: MCR-268 through MCR-271 are linked to PRs #2
 
 M3 Rigor continued with MCR-272 Eval runner: deterministic local ship gate, 100-point depth lens, rubric-source detection, and repair guidance are implemented and locally verified. MCR-273 Dirty-flag propagation is implemented locally on `zack/mcr-273-dirty-flag-propagation`: timestamp-derived stage review state marks stale downstream artifacts, surfaces non-blocking needs-review UI, and reuses block `needs-review` status.
 
+Post-MVP backlog activation has started with MCR-274 Smart semantic propagation on `zack/mcr-274-smart-semantic-propagation`: stale downstream review state now carries deterministic impact targets for likely affected beats, sections, and blocks.
+
 M4-M6 expansion shipped in PRD v1 and then sharpened around the argument spine: Native Block Workspace before full Cicero write powers, then local packaging for daily dogfooding. MCR-279 Native stage block + argument-role model is Done. MCR-280 through MCR-290 are implemented on `zack/mcr-280-through-mcr-290`: editable stage blocks, canonical markdown persistence, import intake, provenance/decision trail, local Cicero provider settings, streaming local Cicero proposals with approval-gated writes, and Tauri `.app` packaging.
 
 Local app package command: `npm run tauri -- build`. Latest verified bundle: `src-tauri/target/release/bundle/macos/Topos.app`.
@@ -77,3 +79,4 @@ Local app package command: `npm run tauri -- build`. Latest verified bundle: `sr
 | 2026-06-19 | MCR-279 Native stage block + argument-role model implemented and verified; PR #7 opened against `main`; plan archived at `docs/plans/archive/plan-2026-06-19-native-stage-block-argument-role-model.md`. |
 | 2026-06-19 | MCR-280 through MCR-290 implemented on `zack/mcr-280-through-mcr-290`; verification passed (`npm test`, `npm run typecheck`, `npm run build`, `cargo test --manifest-path src-tauri/Cargo.toml`, `npm run tauri -- build`); packaged app launched from `src-tauri/target/release/bundle/macos/Topos.app`; dogfood checkpoint recorded at `docs/checkpoints/2026-06-19-m4-m6-dogfood-pass.md`. |
 | 2026-06-23 | MCR-273 Dirty-flag propagation implemented on `zack/mcr-273-dirty-flag-propagation`; verification passed (`npm test`, `npm run typecheck`, `npm run build`, `cargo test --manifest-path src-tauri/Cargo.toml`). |
+| 2026-06-23 | MCR-274 Smart semantic propagation implemented on `zack/mcr-274-smart-semantic-propagation`; verification passed (`npm test -- --run`, `npm run typecheck`, `npm run build`). |

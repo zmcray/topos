@@ -149,6 +149,30 @@ describe("block workspace", () => {
     expect(workspace.blocks.find((block) => block.stage === "spine")?.status).toBe("locked");
   });
 
+  it("marks only impacted downstream blocks as needs-review when semantic impacts are available", () => {
+    const thesis = parseWorkspaceInventory(
+      inventory([
+        file(
+          "operator/spine.md",
+          "# Operator\n\n## Thesis Sentence\n\nOperators win because acquisition discipline compounds judgment.",
+          60
+        ),
+        file(
+          "operator/beats.md",
+          "# Beats\n\n- Acquisition discipline compounds judgment\n- Brand awareness changes top-of-funnel recall",
+          40
+        )
+      ])
+    ).theses[0];
+
+    const workspace = buildBlockWorkspace(thesis);
+    const acquisitionBeat = workspace.blocks.find((block) => block.beatId === "beat-1");
+    const brandBeat = workspace.blocks.find((block) => block.beatId === "beat-2");
+
+    expect(acquisitionBeat?.status).toBe("needs-review");
+    expect(brandBeat?.status).toBe("locked");
+  });
+
   it("lets stale artifact review state override canonical locked block metadata", () => {
     const thesis = parseWorkspaceInventory(
       inventory([
