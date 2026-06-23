@@ -182,6 +182,31 @@ describe("Cicero stage context", () => {
     expect(turn.text).toContain("Next missing spine slot");
     expect(turn.proposals.length).toBeGreaterThanOrEqual(3);
   });
+
+  it("includes corpus few-shot examples in stage-context chat turns", () => {
+    const thesis = parseWorkspaceInventory(
+      baseInventory([
+        file("operator/premise.md", "# Operator\n\n## Thesis Line\n\nOperators win because they compound judgment."),
+        file("operator/spine.md", "# Spine\n\n## Argument Spine\n\nCadence compounds judgment.")
+      ])
+    ).theses[0];
+    const workspace = buildBlockWorkspace(thesis);
+    const context = buildCiceroStageContext(thesis, "spine");
+    const turn = buildCiceroChatTurn({
+      thesis,
+      workspace,
+      context,
+      corpusFewShots: {
+        available: true,
+        examples: [],
+        promptBullets: ['Few-shot accepted edit (operator/DECISIONS.md): replace "really very important" with "important".']
+      },
+      message: "Use the corpus."
+    });
+
+    expect(turn.text).toContain("Few-shot corpus");
+    expect(turn.text).toContain("replace \"really very important\" with \"important\"");
+  });
 });
 
 function file(relativePath: string, content: string): WorkspaceInventory["files"][number] {

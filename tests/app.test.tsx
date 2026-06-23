@@ -180,6 +180,24 @@ describe("App", () => {
     );
   });
 
+  it("surfaces corpus few-shot examples in the stage workspace", async () => {
+    const fakeCommands = commands({
+      loadAppState: vi.fn().mockResolvedValue({
+        workspacePath: "/tmp/topos",
+        lastThesisId: "active",
+        lastStage: "spine"
+      }),
+      scanWorkspace: vi.fn().mockResolvedValue(corpusInventory())
+    });
+
+    render(<App commands={fakeCommands} />);
+
+    const panel = await screen.findByRole("region", { name: "Corpus examples" });
+    expect(within(panel).getByText("2 few-shot examples")).toBeInTheDocument();
+    expect(within(panel).getByText(/really very important -> important/)).toBeInTheDocument();
+    expect(within(panel).getByText(/compound trust/)).toBeInTheDocument();
+  });
+
   it("uses a top pipeline, chat composer, and lock ledger for spine work", async () => {
     render(<App commands={commands()} />);
     await openSampleThesis(/Absorption Gap/);
@@ -726,6 +744,19 @@ function researchInventory(extraFiles: WorkspaceInventory["files"] = []): Worksp
     file("operator/proof-dossier.md", "# Proof\n\nSource: https://example.com/handoffs\n\nEvidence shows repeated handoffs.", 40),
     file("operator/research.md", "# Research\n\nPrior note about operator workflows.", 42),
     ...extraFiles
+  ]);
+}
+
+function corpusInventory(): WorkspaceInventory {
+  return inventoryWithFiles([
+    file("active/premise.md", "# Active\n\n## Thesis Sentence\n\nCurrent thesis.", 40),
+    file("active/spine.md", "# Spine\n\nCurrent because chain.", 40),
+    file(
+      "operator/DECISIONS.md",
+      "# Decisions\n\n## 2026-06-23T10:00:00Z - Draft\n\n- Decision: Accepted draft edit.\n- Original: really very important\n- Replacement: important\n",
+      40
+    ),
+    file("finished/signed-off.md", "# Signed\n\nOperators compound trust when the memo names the mechanism plainly.", 40)
   ]);
 }
 
