@@ -156,3 +156,18 @@ What the plan missed:
 New pattern:
 
 - For semantic review features, keep the coarse stage-level dirty flag as the fallback and add optional narrowed impacts that downstream block/UI models can consume when confidence is high enough.
+
+## 2026-06-23 — MCR-275 Voice-Learning Loop
+
+What worked:
+
+- Treating accepted edit decisions as the training signal let Topos learn from user-approved prose without adding telemetry, accounts, or a model fine-tuning loop.
+- Writing learned rules to thesis-local `voice-rules.md` kept the loop readable and recoverable while avoiding implicit mutation of global house files.
+
+What the plan missed:
+
+- The safe write boundary already allowed thesis-local markdown updates, so the first voice-learning slice did not need a new Tauri command.
+
+New pattern:
+
+- For self-improving writing behavior, derive suggestions from approved local decisions, show them for inspection, and only persist standing rules through an explicit apply action.

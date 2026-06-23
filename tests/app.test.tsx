@@ -360,6 +360,47 @@ describe("App", () => {
     expect(within(panel).getAllByText(/00_Context\/ai-tells\.md/).length).toBeGreaterThan(0);
   });
 
+  it("applies learned voice suggestions to thesis-local voice rules", async () => {
+    const initial = inventoryWithFiles([
+      file("workspace-thesis/draft.md", "# Draft\n\nThis is important for operators.", 42),
+      file(
+        "workspace-thesis/DECISIONS.md",
+        "# Decisions\n\n## 2026-06-23T10:00:00Z - Draft\n\n- Decision: Accepted draft edit.\n- Why: Local draft proposal accepted in Topos.\n- Original: This is really very important for operators.\n- Replacement: This is important for operators.\n",
+        43
+      )
+    ]);
+    const saved = inventoryWithFiles([
+      ...initial.files,
+      file("workspace-thesis/voice-rules.md", '# Voice Rules\n\n## Learned from accepted edits\n\n- Avoid "really very"; prefer "important".', 44)
+    ]);
+    const fakeCommands = commands({
+      loadAppState: vi.fn().mockResolvedValue({
+        workspacePath: "/tmp/topos",
+        lastThesisId: "workspace-thesis",
+        lastStage: "draft"
+      }),
+      scanWorkspace: vi.fn().mockResolvedValue(initial),
+      saveStageArtifact: vi.fn().mockResolvedValue(saved)
+    });
+
+    render(<App commands={fakeCommands} />);
+
+    const panel = await screen.findByRole("region", { name: "Voice & rules" });
+    expect(await within(panel).findByText("Learned voice")).toBeInTheDocument();
+    expect(within(panel).getByText(/Avoid "really very"/)).toBeInTheDocument();
+
+    fireEvent.click(within(panel).getByRole("button", { name: "Apply voice learning" }));
+
+    await waitFor(() =>
+      expect(fakeCommands.saveStageArtifact).toHaveBeenCalledWith(
+        "workspace-thesis",
+        "workspace-thesis/voice-rules.md",
+        undefined,
+        expect.stringContaining('- Avoid "really very"; prefer "important".')
+      )
+    );
+  });
+
   it("surfaces the voice rule signal on the eval stage", async () => {
     const fakeCommands = commands({
       loadAppState: vi.fn().mockResolvedValue({
