@@ -166,3 +166,7 @@ The loop remains derived: Topos scans files, computes review state from timestam
 - **Failure modes:** Pass with mitigation. Missing timestamps produce no dirty flag, and false positives remain non-blocking.
 - **Rollback:** Pass. The change is isolated to derived frontend/domain state and tests; removing the review-state derivation restores current behavior.
 - **Test strategy:** Pass. Parser, block-domain, and app-level tests cover the behavior without relying on runtime-only discovery.
+
+## Outcome
+
+Shipped in GitHub PR #9 and merged on 2026-06-23. Implemented derived stage-level dirty flags from scanned markdown timestamps, propagated stale downstream artifacts to block review state, surfaced non-blocking needs-review indicators in the UI, and added domain plus app coverage. Linear MCR-273 was moved to Done after merge.
