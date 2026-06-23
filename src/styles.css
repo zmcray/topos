@@ -328,6 +328,12 @@ summary:focus-visible,
   white-space: nowrap;
 }
 
+.thesis-review-line,
+.card-review-flag {
+  color: #d0a036 !important;
+  font-weight: 800 !important;
+}
+
 .scan-status dl {
   display: flex;
   gap: 4px;
@@ -688,6 +694,21 @@ summary:focus-visible,
   font-weight: 600;
 }
 
+.thesis-card .card-review-flag {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 22px;
+  padding: 0 7px;
+  border: 1px solid rgba(208, 160, 54, 0.42);
+  border-radius: 999px;
+  color: #e2c36c;
+  background: rgba(208, 160, 54, 0.12);
+  font-size: 0.68rem;
+  text-transform: uppercase;
+}
+
 .thesis-card small {
   white-space: normal;
 }
@@ -772,6 +793,14 @@ summary:focus-visible,
   min-width: 0;
   padding: 10px 12px;
   background: var(--field);
+}
+
+.masthead-meta div.needs-review {
+  background: rgba(208, 160, 54, 0.1);
+}
+
+.masthead-meta div.needs-review dd {
+  color: #e2c36c;
 }
 
 .masthead-meta dt {
@@ -917,6 +946,11 @@ summary:focus-visible,
   background: transparent;
 }
 
+.stage-state.needs-review {
+  color: #e2c36c;
+  background: rgba(208, 160, 54, 0.13);
+}
+
 .stage-workspace {
   display: grid;
   grid-template-columns: minmax(420px, 1fr) minmax(260px, 340px);
@@ -1042,6 +1076,32 @@ summary:focus-visible,
   min-width: 0;
   padding-top: 18px;
   border-top: 1px solid var(--soft-line);
+}
+
+.review-banner {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 9px 10px;
+  border: 1px solid rgba(208, 160, 54, 0.42);
+  border-radius: var(--radius-md);
+  color: #e2c36c;
+  background: rgba(208, 160, 54, 0.11);
+}
+
+.review-banner span {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+
+.review-banner strong {
+  color: #efeee8;
 }
 
 .artifact-plane pre {
@@ -1794,7 +1854,7 @@ summary:focus-visible,
 
 .block-summary-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
 }
 
@@ -1806,6 +1866,16 @@ summary:focus-visible,
   border: 1px solid #373733;
   border-radius: 7px;
   background: #1c1c1a;
+}
+
+.block-summary-grid span.needs-review {
+  border-color: rgba(208, 160, 54, 0.42);
+  background: rgba(208, 160, 54, 0.1);
+}
+
+.block-summary-grid span.needs-review strong,
+.block-summary-grid span.needs-review small {
+  color: #e2c36c;
 }
 
 .block-summary-grid strong {

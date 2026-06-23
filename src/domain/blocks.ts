@@ -462,6 +462,10 @@ function createBlock(
   }
 ): StageBlock {
   const sourceKey = [artifact.relativePath ?? artifact.stage, input.heading, input.beatId, input.order].filter(Boolean).join(":");
+  const status =
+    artifact.review.status === "needs-review"
+      ? "needs-review"
+      : (input.status ?? (input.confidence === "low" ? "needs-review" : artifact.exists ? "locked" : "working"));
 
   return {
     id: input.id ?? `block-${slugify(thesis.id)}-${artifact.stage}-${input.role}-${slugify(sourceKey)}`,
@@ -470,7 +474,7 @@ function createBlock(
     argumentRole: input.role,
     content: compactText(input.content),
     order: input.order,
-    status: input.status ?? (input.confidence === "low" ? "needs-review" : artifact.exists ? "locked" : "working"),
+    status,
     confidence: input.confidence,
     source: {
       kind: input.sourceKind ?? "stage-artifact",

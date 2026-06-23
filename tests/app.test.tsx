@@ -130,6 +130,29 @@ describe("App", () => {
     expect(screen.getByText(/Create or load Beats/)).toBeInTheDocument();
   });
 
+  it("surfaces stale downstream stages without blocking workspace access", async () => {
+    const fakeCommands = commands({
+      loadAppState: vi.fn().mockResolvedValue({
+        workspacePath: "/tmp/topos",
+        lastThesisId: "workspace-thesis",
+        lastStage: "draft"
+      }),
+      scanWorkspace: vi.fn().mockResolvedValue(
+        inventoryWithFiles([
+          file("workspace-thesis/beats.md", "# Beats\n\n- Cadence compounds judgment", 60),
+          file("workspace-thesis/draft.md", "# Draft\n\nOperators win because cadence compounds judgment.", 40)
+        ])
+      )
+    });
+
+    render(<App commands={fakeCommands} />);
+
+    expect(await screen.findByRole("article", { name: "Draft canvas" })).toBeInTheDocument();
+    expect(screen.getAllByText(/Needs review/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Beats changed after Draft/).length).toBeGreaterThan(0);
+    expect(screen.getByLabelText("Draft markdown")).toBeEnabled();
+  });
+
   it("renders the draft canvas and saves draft changes through the command boundary", async () => {
     const initial = inventoryFor("workspace-thesis", "# Draft\n\nOpening line.", "draft.md", 42);
     const saved = inventoryFor("workspace-thesis", "# Draft\n\nOpening line.\n\nNext line.", "draft.md", 43);

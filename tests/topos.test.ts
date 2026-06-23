@@ -219,9 +219,49 @@ describe("parseWorkspaceInventory", () => {
     expect(parsed.theses[0].resumeContext.recentDecisions).toContain("Decision: Accepted draft edit.");
     expect(parsed.theses[0].resumeContext.contextSignal).toContain("decisions");
   });
+
+  it("marks downstream artifacts needs-review when upstream artifacts are newer", () => {
+    const parsed = parseWorkspaceInventory(
+      baseInventory([
+        file("alpha/spine.md", "# Spine\n\n## Thesis Sentence\n\nOperators win because cadence compounds judgment.", 50),
+        file("alpha/beats.md", "# Beats\n\n- Cadence compounds judgment", 40),
+        file("alpha/draft.md", "# Draft\n\nOperators win because cadence compounds judgment.", 30)
+      ])
+    );
+
+    const thesis = parsed.theses[0];
+    const beats = thesis.stageArtifacts.find((artifact) => artifact.stage === "beats");
+    const draft = thesis.stageArtifacts.find((artifact) => artifact.stage === "draft");
+
+    expect(beats?.review.status).toBe("needs-review");
+    expect(beats?.review.reasons).toEqual([
+      expect.objectContaining({ upstreamStage: "spine", upstreamPath: "alpha/spine.md", downstreamPath: "alpha/beats.md" })
+    ]);
+    expect(draft?.review.status).toBe("needs-review");
+    expect(draft?.review.reasons.map((reason) => reason.upstreamStage)).toEqual(["spine", "beats"]);
+  });
+
+  it("keeps downstream artifacts current when they are newer than upstream artifacts", () => {
+    const parsed = parseWorkspaceInventory(
+      baseInventory([
+        file("alpha/spine.md", "# Spine\n\n## Thesis Sentence\n\nOperators win because cadence compounds judgment.", 40),
+        file("alpha/beats.md", "# Beats\n\n- Cadence compounds judgment", 50),
+        file("alpha/draft.md", "# Draft\n\nOperators win because cadence compounds judgment.", 60)
+      ])
+    );
+
+    const thesis = parsed.theses[0];
+    const beats = thesis.stageArtifacts.find((artifact) => artifact.stage === "beats");
+    const draft = thesis.stageArtifacts.find((artifact) => artifact.stage === "draft");
+    const evalStage = thesis.stageArtifacts.find((artifact) => artifact.stage === "eval");
+
+    expect(beats?.review.status).toBe("current");
+    expect(draft?.review.status).toBe("current");
+    expect(evalStage?.review.status).toBe("missing");
+  });
 });
 
-function file(relativePath: string, content: string): WorkspaceInventory["files"][number] {
+function file(relativePath: string, content: string, modifiedAt?: number): WorkspaceInventory["files"][number] {
   const parts = relativePath.split("/");
   const name = parts.at(-1) ?? relativePath;
   return {
@@ -230,6 +270,7 @@ function file(relativePath: string, content: string): WorkspaceInventory["files"
     name,
     directory: parts.slice(0, -1).join("/"),
     sizeBytes: content.length,
+    modifiedAt,
     content
   };
 }

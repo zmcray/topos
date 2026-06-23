@@ -126,3 +126,18 @@ What the plan missed:
 New pattern:
 
 - For local agent writes, generate typed proposals in the frontend domain, apply them only through an explicit acceptance handler, serialize stage blocks back to readable markdown, append a decision record, and re-scan the workspace as the single source of truth.
+
+## 2026-06-23 — M3 Dirty-Flag Propagation
+
+What worked:
+
+- Deriving needs-review state from scanned artifact `modifiedAt` values kept dirty-flag propagation aligned with the local folder as source of truth.
+- Reusing the existing block `needs-review` status avoided a parallel stale-state vocabulary in the block workspace.
+
+What the plan missed:
+
+- Canonical block metadata can persist `status="locked"`, but stale upstream artifacts must override that status; otherwise old locked blocks hide downstream review debt.
+
+New pattern:
+
+- For stage-level propagation, attach review state to `StageArtifact` and let downstream derived models consume it, with missing timestamps treated as no dirty comparison rather than a false-positive warning.

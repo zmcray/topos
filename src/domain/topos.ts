@@ -36,6 +36,7 @@ export interface StageArtifact {
   stage: StageKey;
   label: string;
   exists: boolean;
+  review: StageReviewState;
   fileId?: string;
   relativePath?: string;
   modifiedAt?: number;
@@ -43,6 +44,22 @@ export interface StageArtifact {
   content?: string;
   scaffold?: boolean;
   headings: Heading[];
+}
+
+export type StageReviewStatus = "missing" | "current" | "needs-review";
+
+export interface StageReviewReason {
+  upstreamStage: StageKey;
+  upstreamLabel: string;
+  upstreamPath?: string;
+  upstreamModifiedAt: number;
+  downstreamPath?: string;
+  downstreamModifiedAt: number;
+}
+
+export interface StageReviewState {
+  status: StageReviewStatus;
+  reasons: StageReviewReason[];
 }
 
 export interface ResumeContext {
@@ -85,6 +102,18 @@ const STAGE_KEYWORDS: Record<StageKey, string[]> = {
   eval: ["eval", "rubric", "review"],
   "signed-off": ["sign-off", "signed-off", "signed", "final", "complete"]
 };
+
+const STAGE_REVIEW_DEPENDENCIES: Partial<Record<StageKey, StageKey[]>> = {
+  beats: ["premise", "spine"],
+  proof: ["premise", "spine", "beats", "research"],
+  research: ["premise", "spine", "beats"],
+  draft: ["premise", "spine", "beats", "proof", "research"],
+  eval: ["premise", "spine", "beats", "proof", "research", "draft"],
+  "signed-off": ["premise", "spine", "beats", "proof", "research", "draft", "eval"]
+};
+
+const MISSING_REVIEW_STATE: StageReviewState = { status: "missing", reasons: [] };
+const CURRENT_REVIEW_STATE: StageReviewState = { status: "current", reasons: [] };
 
 const IGNORED_FOLDER_NAMES = new Set([
   ".git",
@@ -222,9 +251,11 @@ function buildThesis(folder: string, files: WorkspaceFile[]): Thesis {
       title: file ? extractTitle(file.content) ?? readableName(stripExtension(file.name)) : undefined,
       content: file?.content,
       scaffold,
+      review: MISSING_REVIEW_STATE,
       headings: file ? extractHeadings(file.content) : []
     };
   });
+  applyStageReviewState(stageArtifacts);
 
   const completedStages = stageArtifacts.filter((artifact) => artifact.exists).map((artifact) => artifact.stage);
   const currentStage = deriveCurrentStage(completedStages);
@@ -242,6 +273,7 @@ function buildThesis(folder: string, files: WorkspaceFile[]): Thesis {
         modifiedAt: file.modifiedAt,
         title,
         content: file.content,
+        review: CURRENT_REVIEW_STATE,
         headings: extractHeadings(file.content)
       };
     });
@@ -256,6 +288,41 @@ function buildThesis(folder: string, files: WorkspaceFile[]): Thesis {
     intakeArtifacts,
     resumeContext: extractResumeContext(stageArtifacts, decisionContent)
   };
+}
+
+function applyStageReviewState(stageArtifacts: StageArtifact[]) {
+  const byStage = new Map(stageArtifacts.map((artifact) => [artifact.stage, artifact]));
+
+  for (const artifact of stageArtifacts) {
+    if (!artifact.exists) {
+      artifact.review = MISSING_REVIEW_STATE;
+      continue;
+    }
+
+    const downstreamModifiedAt = artifact.modifiedAt;
+    if (downstreamModifiedAt === undefined) {
+      artifact.review = CURRENT_REVIEW_STATE;
+      continue;
+    }
+
+    const reasons = (STAGE_REVIEW_DEPENDENCIES[artifact.stage] ?? []).flatMap((upstreamStage): StageReviewReason[] => {
+      const upstream = byStage.get(upstreamStage);
+      if (!upstream?.exists || upstream.modifiedAt === undefined) return [];
+      if (upstream.modifiedAt <= downstreamModifiedAt) return [];
+      return [
+        {
+          upstreamStage,
+          upstreamLabel: upstream.label,
+          upstreamModifiedAt: upstream.modifiedAt,
+          downstreamModifiedAt,
+          ...(upstream.relativePath ? { upstreamPath: upstream.relativePath } : {}),
+          ...(artifact.relativePath ? { downstreamPath: artifact.relativePath } : {})
+        }
+      ];
+    });
+
+    artifact.review = reasons.length ? { status: "needs-review", reasons } : CURRENT_REVIEW_STATE;
+  }
 }
 
 function isDecisionFile(file: WorkspaceFile): boolean {

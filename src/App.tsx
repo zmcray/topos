@@ -636,6 +636,7 @@ export function App({ commands = tauriCommands }: AppProps) {
                     <small className="thesis-stage-line">
                       {STAGE_LABELS[thesis.currentStage]} · {thesis.completedStages.length}/{STAGES.length} locked
                     </small>
+                    {needsReviewCount(thesis) ? <small className="thesis-review-line">{needsReviewCount(thesis)} needs review</small> : null}
                     <small className="thesis-folder-line">{thesis.folder}</small>
                   </span>
                   <ChevronRight size={16} />
@@ -802,6 +803,7 @@ function SelectedThesisMasthead({ thesis, selectedStage }: { thesis: Thesis; sel
   const activeStage = thesis.stageArtifacts.find((artifact) => artifact.stage === selectedStage);
   const lockedCount = thesis.completedStages.length;
   const thesisSignal = thesis.resumeContext.thesisSentence ?? thesis.resumeContext.contextSignal;
+  const reviewSummary = activeStage ? formatStageReviewSummary(activeStage) : undefined;
 
   return (
     <header className="thesis-masthead">
@@ -818,6 +820,10 @@ function SelectedThesisMasthead({ thesis, selectedStage }: { thesis: Thesis; sel
         <div>
           <dt>Artifact</dt>
           <dd>{activeStage?.relativePath ?? "No artifact yet"}</dd>
+        </div>
+        <div className={activeStage?.review.status === "needs-review" ? "needs-review" : undefined}>
+          <dt>Review</dt>
+          <dd>{activeStage?.review.status === "needs-review" ? `Needs review: ${reviewSummary}` : "Current"}</dd>
         </div>
         <div>
           <dt>Locked</dt>
@@ -855,7 +861,7 @@ function StagePipeline({
             <StageStateIcon artifact={artifact} isActive={artifact.stage === selectedStage} />
             <span>
               <strong>{artifact.label}</strong>
-              <small>{artifact.relativePath ?? "No artifact yet"}</small>
+              <small>{formatPipelineStageLine(artifact)}</small>
             </span>
           </button>
         ))}
@@ -871,6 +877,14 @@ function StageStateIcon({
   artifact: Thesis["stageArtifacts"][number];
   isActive: boolean;
 }) {
+  if (artifact.review.status === "needs-review") {
+    return (
+      <span className="stage-state needs-review" aria-label="Needs review">
+        <AlertTriangle size={12} />
+      </span>
+    );
+  }
+
   if (artifact.exists) {
     return (
       <span className="stage-state locked" aria-label="Locked">
@@ -913,6 +927,8 @@ function StageChatPanel({
   onAcceptProposal(proposal: CiceroActionProposal): void;
   onRejectProposal(proposal: CiceroActionProposal): void;
 }) {
+  const reviewSummary = activeStage ? formatStageReviewSummary(activeStage) : undefined;
+
   return (
     <article className="chat-workbench" aria-label={`${STAGE_LABELS[selectedStage]} workspace`}>
       <section className="text-plane" aria-label="Stage text">
@@ -946,6 +962,15 @@ function StageChatPanel({
               {activeStage.relativePath}
               {activeStage.scaffold ? " · scaffold" : ""}
             </span>
+            {activeStage.review.status === "needs-review" && reviewSummary ? (
+              <div className="review-banner">
+                <AlertTriangle size={16} />
+                <span>
+                  <strong>Needs review</strong>
+                  {reviewSummary}
+                </span>
+              </div>
+            ) : null}
             <pre>{activeStage.content}</pre>
           </div>
         ) : (
@@ -1214,6 +1239,7 @@ function BlockWorkspacePanel({
   const visibleBlocks = workspace.blocks.slice(0, 10);
   const diagnostics = workspace.diagnostics.slice(0, 4);
   const completeness = workspace.spine.completeness;
+  const reviewBlockCount = workspace.blocks.filter((block) => block.status === "needs-review").length;
   const nextSlot = completeness.nextMissingSlot ? SPINE_SLOT_LABELS[completeness.nextMissingSlot] : "Complete";
   const statusLabel =
     saveStatus === "dirty"
@@ -1262,6 +1288,10 @@ function BlockWorkspacePanel({
         <span>
           <strong>{workspace.diagnostics.length}</strong>
           <small>diagnostics</small>
+        </span>
+        <span className={reviewBlockCount ? "needs-review" : undefined}>
+          <strong>{reviewBlockCount}</strong>
+          <small>review</small>
         </span>
       </div>
 
@@ -1435,7 +1465,7 @@ function DraftCanvas({
     decisionStatus === "capturing" ? "Decision pending" : decisionStatus === "captured" ? "Decision captured" : undefined;
 
   return (
-    <article className="reader draft-canvas">
+    <article className="reader draft-canvas" aria-label="Draft canvas">
       <div className="draft-topbar">
         <div className="section-heading">
           <span className="eyebrow">Draft Canvas</span>
@@ -1684,6 +1714,7 @@ function PortfolioBoard({
                 >
                   <strong>{thesis.title}</strong>
                   <span>{thesis.completedStages.length}/{STAGES.length} stages</span>
+                  {needsReviewCount(thesis) ? <span className="card-review-flag">Needs review</span> : null}
                   <small className="thesis-card-folder">{thesis.folder}</small>
                   <small>{thesis.resumeContext.contextSignal}</small>
                 </button>
@@ -2091,4 +2122,21 @@ function formatTime(value: string): string {
 function formatCount(count: number, noun: string): string {
   const plural = noun === "thesis" ? "theses" : `${noun}s`;
   return `${count} ${count === 1 ? noun : plural}`;
+}
+
+function needsReviewCount(thesis: Thesis): number {
+  return thesis.stageArtifacts.filter((artifact) => artifact.review.status === "needs-review").length;
+}
+
+function formatPipelineStageLine(artifact: Thesis["stageArtifacts"][number]): string {
+  if (artifact.review.status === "needs-review") return formatStageReviewSummary(artifact);
+  return artifact.relativePath ?? "No artifact yet";
+}
+
+function formatStageReviewSummary(artifact: Thesis["stageArtifacts"][number]): string {
+  if (artifact.review.status !== "needs-review") return "Current";
+  const firstReason = artifact.review.reasons[0];
+  if (!firstReason) return "Needs review";
+  const suffix = artifact.review.reasons.length > 1 ? ` +${artifact.review.reasons.length - 1}` : "";
+  return `${firstReason.upstreamLabel} changed after ${artifact.label}${suffix}`;
 }

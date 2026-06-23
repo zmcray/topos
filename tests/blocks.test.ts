@@ -128,6 +128,51 @@ describe("block workspace", () => {
     );
   });
 
+  it("marks blocks from stale downstream artifacts as needs-review", () => {
+    const thesis = parseWorkspaceInventory(
+      inventory([
+        file("operator/spine.md", "# Operator\n\n## Thesis Sentence\n\nOperators win because cadence compounds judgment.", 50),
+        file("operator/beats.md", "# Beats\n\n- Acquisition discipline compounds judgment", 40)
+      ])
+    ).theses[0];
+
+    const workspace = buildBlockWorkspace(thesis);
+
+    expect(workspace.blocks).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          stage: "beats",
+          status: "needs-review"
+        })
+      ])
+    );
+    expect(workspace.blocks.find((block) => block.stage === "spine")?.status).toBe("locked");
+  });
+
+  it("lets stale artifact review state override canonical locked block metadata", () => {
+    const thesis = parseWorkspaceInventory(
+      inventory([
+        file("operator/spine.md", "# Operator\n\n## Thesis Sentence\n\nOperators win because cadence compounds judgment.", 50),
+        file(
+          "operator/beats.md",
+          [
+            "# Beats",
+            "",
+            "## Necessary beats",
+            '<!-- topos:block id="beat-lock" role="reason" stage="beats" status="locked" confidence="high" spine-slot="necessary-beats" -->',
+            "",
+            "Acquisition discipline compounds judgment."
+          ].join("\n"),
+          40
+        )
+      ])
+    ).theses[0];
+
+    const workspace = buildBlockWorkspace(thesis);
+
+    expect(workspace.blocks.find((block) => block.id === "beat-lock")?.status).toBe("needs-review");
+  });
+
   it("creates, reassigns, and round-trips canonical stage blocks through readable markdown", () => {
     const thesis = parseWorkspaceInventory(
       inventory([file("operator/spine.md", "# Operator\n\n## Thesis Sentence\n\nOperators win by compounding judgment.")])
@@ -212,7 +257,7 @@ function inventory(files: WorkspaceInventory["files"]): WorkspaceInventory {
   };
 }
 
-function file(relativePath: string, content: string): WorkspaceInventory["files"][number] {
+function file(relativePath: string, content: string, modifiedAt?: number): WorkspaceInventory["files"][number] {
   const parts = relativePath.split("/");
   return {
     id: relativePath,
@@ -220,6 +265,7 @@ function file(relativePath: string, content: string): WorkspaceInventory["files"
     name: parts.at(-1) ?? relativePath,
     directory: parts.slice(0, -1).join("/"),
     sizeBytes: content.length,
+    modifiedAt,
     content
   };
 }
