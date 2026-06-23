@@ -67,6 +67,7 @@ import {
   type VoiceLearningLoop,
   type VoiceRulesHarness
 } from "./domain/rules";
+import { buildResearchAutomation, type ResearchAutomation } from "./domain/research";
 import { buildThesisOverlaps, type ThesisOverlap } from "./domain/overlap";
 import { STAGE_LABELS, STAGES, type ParsedWorkspace, type StageKey, type Thesis, parseWorkspaceInventory } from "./domain/topos";
 import type { AppState, ScanDiagnostic, WorkspaceInventory } from "./domain/scan";
@@ -114,6 +115,8 @@ export function App({ commands = tauriCommands }: AppProps) {
   const [ciceroProposals, setCiceroProposals] = useState<CiceroActionProposal[]>([]);
   const [ciceroError, setCiceroError] = useState<AppError>();
   const [isCiceroStreaming, setIsCiceroStreaming] = useState(false);
+  const [researchSaveStatus, setResearchSaveStatus] = useState<"idle" | "saving" | "saved">("idle");
+  const [researchSaveError, setResearchSaveError] = useState<AppError>();
 
   const workspace = useMemo(() => parseWorkspaceInventory(inventory), [inventory]);
   const railTheses = useMemo(
@@ -171,6 +174,10 @@ export function App({ commands = tauriCommands }: AppProps) {
   const voiceLearning = useMemo(
     () => (selectedThesis ? buildVoiceLearningLoop(inventory, selectedThesis) : undefined),
     [inventory, selectedThesis]
+  );
+  const researchAutomation = useMemo(
+    () => (selectedThesis && isResearchAutomationStage(selectedStage) ? buildResearchAutomation(selectedThesis) : undefined),
+    [selectedStage, selectedThesis]
   );
 
   useEffect(() => {
@@ -500,6 +507,32 @@ export function App({ commands = tauriCommands }: AppProps) {
     }
   }
 
+  async function saveResearchBrief() {
+    if (!selectedThesis || !researchAutomation?.available || researchSaveStatus === "saving") return;
+
+    setResearchSaveStatus("saving");
+    setResearchSaveError(undefined);
+    try {
+      let nextInventory = await commands.saveStageArtifact(
+        selectedThesis.folder,
+        researchAutomation.targetRelativePath,
+        researchAutomation.expectedModifiedAt,
+        researchAutomation.briefMarkdown
+      );
+      nextInventory = await commands.appendDecision(
+        selectedThesis.folder,
+        "research",
+        "Generated proof-dossier research brief.",
+        "Topos derived local research-for, research-against, verification, and source-intake tasks from the thesis context."
+      );
+      setInventory(nextInventory);
+      setResearchSaveStatus("saved");
+    } catch (caught) {
+      setResearchSaveError(normalizeError(caught));
+      setResearchSaveStatus("idle");
+    }
+  }
+
   async function saveCiceroSettings() {
     setCiceroSettingsStatus("saving");
     setCiceroSettingsError(undefined);
@@ -738,8 +771,12 @@ export function App({ commands = tauriCommands }: AppProps) {
                     proposals={ciceroProposals}
                     error={ciceroError}
                     isStreaming={isCiceroStreaming}
+                    researchAutomation={researchAutomation}
+                    researchSaveStatus={researchSaveStatus}
+                    researchSaveError={researchSaveError}
                     onSend={sendCiceroMessage}
                     onCreateBlock={createBlock}
+                    onSaveResearchBrief={() => void saveResearchBrief()}
                     onAcceptProposal={(proposal) => void acceptCiceroProposal(proposal)}
                     onRejectProposal={rejectCiceroProposal}
                   />
@@ -945,8 +982,12 @@ function StageChatPanel({
   proposals,
   error,
   isStreaming,
+  researchAutomation,
+  researchSaveStatus,
+  researchSaveError,
   onSend,
   onCreateBlock,
+  onSaveResearchBrief,
   onAcceptProposal,
   onRejectProposal
 }: {
@@ -958,8 +999,12 @@ function StageChatPanel({
   proposals: CiceroActionProposal[];
   error?: AppError;
   isStreaming: boolean;
+  researchAutomation?: ResearchAutomation;
+  researchSaveStatus: "idle" | "saving" | "saved";
+  researchSaveError?: AppError;
   onSend(message: string): void;
   onCreateBlock(input: { stage: BlockEditStage; argumentRole: ArgumentRole; spineSlot?: SpineSlotKey; content: string }): void;
+  onSaveResearchBrief(): void;
   onAcceptProposal(proposal: CiceroActionProposal): void;
   onRejectProposal(proposal: CiceroActionProposal): void;
 }) {
@@ -1012,6 +1057,14 @@ function StageChatPanel({
         ) : (
           <div className="empty-state">No markdown artifact matched this stage.</div>
         )}
+        {researchAutomation ? (
+          <ResearchAutomationPanel
+            automation={researchAutomation}
+            status={researchSaveStatus}
+            error={researchSaveError}
+            onSave={onSaveResearchBrief}
+          />
+        ) : null}
       </section>
       <section className="live-cicero" aria-label="Live Cicero">
         <div className={`provider-state ${providerState.status}`}>
@@ -1075,6 +1128,59 @@ function StageChatPanel({
         onCreateBlock={onCreateBlock}
       />
     </article>
+  );
+}
+
+function ResearchAutomationPanel({
+  automation,
+  status,
+  error,
+  onSave
+}: {
+  automation: ResearchAutomation;
+  status: "idle" | "saving" | "saved";
+  error?: AppError;
+  onSave(): void;
+}) {
+  const supportCount = automation.tasks.filter((task) => task.kind === "support").length;
+  const counterCount = automation.tasks.filter((task) => task.kind === "counterargument").length;
+  const verificationCount = automation.tasks.filter((task) => task.kind === "verification").length;
+
+  return (
+    <section className="research-automation" aria-label="Research automation">
+      <div>
+        <span className="eyebrow">Research automation</span>
+        <h3>{automation.available ? "Proof-dossier brief ready" : "Research brief blocked"}</h3>
+        {automation.available ? (
+          <p>
+            {supportCount} for, {counterCount} against, {verificationCount} verification, {automation.sourceCandidates.length} source intake.
+          </p>
+        ) : (
+          <p>Missing {automation.missingInputs.join(", ")}.</p>
+        )}
+      </div>
+      {automation.available ? (
+        <>
+          <ul>
+            {automation.tasks.slice(0, 4).map((task) => (
+              <li key={task.id}>{task.prompt}</li>
+            ))}
+          </ul>
+          <button type="button" onClick={onSave} disabled={status === "saving"}>
+            <Save size={15} />
+            {status === "saving" ? "Writing" : status === "saved" ? "Written" : "Write research brief"}
+          </button>
+        </>
+      ) : null}
+      {error ? (
+        <div className="inline-error">
+          <AlertTriangle size={16} />
+          <span>
+            <strong>{error.code}</strong> {error.message}
+          </span>
+        </div>
+      ) : null}
+    </section>
   );
 }
 
@@ -2010,6 +2116,10 @@ interface LockLedgerItem {
 
 function isLockingStage(stage: StageKey): boolean {
   return stage === "spine" || stage === "beats";
+}
+
+function isResearchAutomationStage(stage: StageKey): boolean {
+  return stage === "proof" || stage === "research";
 }
 
 function buildLockLedgerItems(

@@ -186,3 +186,18 @@ What the plan missed:
 New pattern:
 
 - For portfolio intelligence, compute deterministic derived indexes from scanned markdown and expose readable evidence first; avoid hidden graph stores until the user actually needs cross-thesis workflow actions.
+
+## 2026-06-23 — MCR-277 Proof-Dossier Research Automation
+
+What worked:
+
+- Keeping the research loop local and deterministic avoided a premature crawler/security surface while still turning proof context into concrete research work.
+- Reusing `saveStageArtifact` plus `appendDecision` kept generated research briefs explicit, reviewable, and recoverable as markdown.
+
+What the plan missed:
+
+- The compact UI preview should show task intent, not the full generated markdown section structure; tests should assert the visible work queue and separately assert markdown output in the domain layer.
+
+New pattern:
+
+- For automation that could become external/networked later, first ship a pure planner that names work and verification criteria, then require explicit user approval before writing any generated artifact.

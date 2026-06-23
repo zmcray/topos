@@ -126,6 +126,60 @@ describe("App", () => {
     expect(screen.getByText("Missing inputs")).toBeInTheDocument();
   });
 
+  it("surfaces proof-dossier research automation on proof stages", async () => {
+    const fakeCommands = commands({
+      loadAppState: vi.fn().mockResolvedValue({
+        workspacePath: "/tmp/topos",
+        lastThesisId: "operator",
+        lastStage: "proof"
+      }),
+      scanWorkspace: vi.fn().mockResolvedValue(researchInventory())
+    });
+
+    render(<App commands={fakeCommands} />);
+
+    const panel = await screen.findByRole("region", { name: "Research automation" });
+    expect(within(panel).getByText("Proof-dossier brief ready")).toBeInTheDocument();
+    expect(within(panel).getByText(/strongest sourced objection/)).toBeInTheDocument();
+    expect(within(panel).getByRole("button", { name: "Write research brief" })).toBeEnabled();
+  });
+
+  it("writes generated research briefs through the artifact command boundary", async () => {
+    const saved = researchInventory([
+      file("operator/research.md", "# Research\n\n<!-- topos: research-automation -->\n\nGenerated.", 43)
+    ]);
+    const fakeCommands = commands({
+      loadAppState: vi.fn().mockResolvedValue({
+        workspacePath: "/tmp/topos",
+        lastThesisId: "operator",
+        lastStage: "proof"
+      }),
+      scanWorkspace: vi.fn().mockResolvedValue(researchInventory()),
+      saveStageArtifact: vi.fn().mockResolvedValue(saved),
+      appendDecision: vi.fn().mockResolvedValue(saved)
+    });
+
+    render(<App commands={fakeCommands} />);
+
+    const panel = await screen.findByRole("region", { name: "Research automation" });
+    fireEvent.click(within(panel).getByRole("button", { name: "Write research brief" }));
+
+    await waitFor(() =>
+      expect(fakeCommands.saveStageArtifact).toHaveBeenCalledWith(
+        "operator",
+        "operator/research.md",
+        42,
+        expect.stringContaining("## Research for")
+      )
+    );
+    expect(fakeCommands.appendDecision).toHaveBeenCalledWith(
+      "operator",
+      "research",
+      "Generated proof-dossier research brief.",
+      expect.stringContaining("Topos derived local research-for")
+    );
+  });
+
   it("uses a top pipeline, chat composer, and lock ledger for spine work", async () => {
     render(<App commands={commands()} />);
     await openSampleThesis(/Absorption Gap/);
@@ -662,6 +716,17 @@ async function openSampleThesis(name: RegExp = /Operator's Moment/) {
 
 function inventoryFor(folder: string, content: string, name = "premise.md", modifiedAt?: number): WorkspaceInventory {
   return inventoryWithFiles([file(`${folder}/${name}`, content, modifiedAt)]);
+}
+
+function researchInventory(extraFiles: WorkspaceInventory["files"] = []): WorkspaceInventory {
+  return inventoryWithFiles([
+    file("operator/premise.md", "# Premise\n\n## Thesis Sentence\n\nOperators win when AI compresses handoff latency.", 40),
+    file("operator/spine.md", "# Spine\n\n- AI compresses handoff latency\n- Faster handoffs improve acquisition judgment", 40),
+    file("operator/beats.md", "# Beats\n\n- AI compresses handoff latency\n- Acquisition judgment improves when handoffs tighten", 40),
+    file("operator/proof-dossier.md", "# Proof\n\nSource: https://example.com/handoffs\n\nEvidence shows repeated handoffs.", 40),
+    file("operator/research.md", "# Research\n\nPrior note about operator workflows.", 42),
+    ...extraFiles
+  ]);
 }
 
 function inventoryWithFiles(files: WorkspaceInventory["files"]): WorkspaceInventory {
