@@ -56,6 +56,8 @@ Post-MVP backlog activation has started with MCR-274 Smart semantic propagation 
 
 MCR-275 Voice-learning loop is implemented on `zack/mcr-275-voice-learning-loop`: accepted draft edit decisions produce deduped learned voice suggestions, and Zack can apply them to thesis-local `voice-rules.md` through the existing markdown write path.
 
+MCR-276 Overlap detection across theses is implemented on `zack/mcr-276-overlap-detection-across-theses`: Topos now computes deterministic shared-concept overlap pairs from scanned thesis markdown and surfaces the strongest portfolio-card overlap for inspection.
+
 M4-M6 expansion shipped in PRD v1 and then sharpened around the argument spine: Native Block Workspace before full Cicero write powers, then local packaging for daily dogfooding. MCR-279 Native stage block + argument-role model is Done. MCR-280 through MCR-290 are implemented on `zack/mcr-280-through-mcr-290`: editable stage blocks, canonical markdown persistence, import intake, provenance/decision trail, local Cicero provider settings, streaming local Cicero proposals with approval-gated writes, and Tauri `.app` packaging.
 
 Local app package command: `npm run tauri -- build`. Latest verified bundle: `src-tauri/target/release/bundle/macos/Topos.app`.
@@ -83,3 +85,4 @@ Local app package command: `npm run tauri -- build`. Latest verified bundle: `sr
 | 2026-06-23 | MCR-273 Dirty-flag propagation implemented on `zack/mcr-273-dirty-flag-propagation`; verification passed (`npm test`, `npm run typecheck`, `npm run build`, `cargo test --manifest-path src-tauri/Cargo.toml`). |
 | 2026-06-23 | MCR-274 Smart semantic propagation implemented on `zack/mcr-274-smart-semantic-propagation`; verification passed (`npm test -- --run`, `npm run typecheck`, `npm run build`). |
 | 2026-06-23 | MCR-275 Voice-learning loop implemented on `zack/mcr-275-voice-learning-loop`; verification passed (`npm test -- --run`, `npm run typecheck`, `npm run build`). |
+| 2026-06-23 | MCR-276 Overlap detection across theses implemented on `zack/mcr-276-overlap-detection-across-theses`; verification passed (`npm test -- --run`, `npm run typecheck`, `npm run build`). |

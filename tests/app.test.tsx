@@ -51,6 +51,26 @@ describe("App", () => {
     expect(fakeCommands.chooseWorkspace).toHaveBeenCalledOnce();
   });
 
+  it("surfaces conceptual overlap on thesis cards", async () => {
+    const fakeCommands = commands({
+      loadAppState: vi.fn().mockResolvedValue({ workspacePath: "/tmp/topos" }),
+      scanWorkspace: vi.fn().mockResolvedValue(
+        inventoryWithFiles([
+          file("operator/spine.md", "# Operator\n\nAI-speed execution compounds acquisition judgment.", 42),
+          file("operator/beats.md", "# Beats\n\n- Acquisition discipline improves repeated decisions", 42),
+          file("engine/spine.md", "# Engine\n\nThe thesis engine improves repeated acquisition decisions.", 42),
+          file("engine/proof.md", "# Proof\n\nRepeated decision cadence compounds judgment.", 42)
+        ])
+      )
+    });
+
+    render(<App commands={fakeCommands} />);
+
+    const overlapSignal = await screen.findByText(/Overlaps Engine:/i);
+    expect(overlapSignal).toHaveTextContent("acquisition");
+    expect(overlapSignal).toHaveTextContent("decisions");
+  });
+
   it("creates a new paper from a working title", async () => {
     const created = inventoryWithFiles([file("AI Optimist/capture.md", scaffold("AI Optimist", "Capture"), 42)]);
     const fakeCommands = commands({
