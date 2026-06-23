@@ -60,7 +60,13 @@ import {
   type DraftSelection
 } from "./domain/draft";
 import { buildEvalRun, type EvalRun } from "./domain/evaluation";
-import { buildVoiceRulesHarness, type VoiceRulesHarness } from "./domain/rules";
+import {
+  buildVoiceLearningLoop,
+  buildVoiceLearningWrite,
+  buildVoiceRulesHarness,
+  type VoiceLearningLoop,
+  type VoiceRulesHarness
+} from "./domain/rules";
 import { STAGE_LABELS, STAGES, type ParsedWorkspace, type StageKey, type Thesis, parseWorkspaceInventory } from "./domain/topos";
 import type { AppState, ScanDiagnostic, WorkspaceInventory } from "./domain/scan";
 import { type ToposCommands, tauriCommands } from "./tauri";
@@ -143,6 +149,8 @@ export function App({ commands = tauriCommands }: AppProps) {
   const [draftError, setDraftError] = useState<AppError>();
   const [decisionStatus, setDecisionStatus] = useState<"idle" | "capturing" | "captured" | "error">("idle");
   const [decisionError, setDecisionError] = useState<AppError>();
+  const [voiceLearningStatus, setVoiceLearningStatus] = useState<"idle" | "saving" | "saved">("idle");
+  const [voiceLearningError, setVoiceLearningError] = useState<AppError>();
   const draftLoadKey = `${selectedThesis?.id ?? "none"}:${selectedStage}:${draftCanvasState?.relativePath ?? "new"}`;
   const voiceRulesHarness = useMemo(
     () => buildVoiceRulesHarness(inventory, selectedStage === "draft" ? draftText : persistedDraftText),
@@ -158,6 +166,10 @@ export function App({ commands = tauriCommands }: AppProps) {
           })
         : undefined,
     [inventory.files, selectedThesis, voiceRulesHarness]
+  );
+  const voiceLearning = useMemo(
+    () => (selectedThesis ? buildVoiceLearningLoop(inventory, selectedThesis) : undefined),
+    [inventory, selectedThesis]
   );
 
   useEffect(() => {
@@ -220,6 +232,8 @@ export function App({ commands = tauriCommands }: AppProps) {
     setDraftError(undefined);
     setDecisionStatus("idle");
     setDecisionError(undefined);
+    setVoiceLearningStatus("idle");
+    setVoiceLearningError(undefined);
   }, [draftLoadKey, selectedStage]);
 
   useEffect(() => {
@@ -397,6 +411,23 @@ export function App({ commands = tauriCommands }: AppProps) {
     } catch (caught) {
       setDecisionError(normalizeError(caught));
       setDecisionStatus("error");
+    }
+  }
+
+  async function applyVoiceLearning() {
+    if (!selectedThesis || !voiceLearning?.suggestions.length || voiceLearningStatus === "saving") return;
+
+    const write = buildVoiceLearningWrite(inventory, selectedThesis, voiceLearning.suggestions);
+    if (!write) return;
+
+    setVoiceLearningStatus("saving");
+    setVoiceLearningError(undefined);
+    try {
+      setInventory(await commands.saveStageArtifact(selectedThesis.folder, write.relativePath, write.expectedModifiedAt, write.content));
+      setVoiceLearningStatus("saved");
+    } catch (caught) {
+      setVoiceLearningError(normalizeError(caught));
+      setVoiceLearningStatus("idle");
     }
   }
 
@@ -683,6 +714,9 @@ export function App({ commands = tauriCommands }: AppProps) {
                     decisionStatus={decisionStatus}
                     decisionError={decisionError}
                     voiceRulesHarness={voiceRulesHarness}
+                    voiceLearning={voiceLearning}
+                    voiceLearningStatus={voiceLearningStatus}
+                    voiceLearningError={voiceLearningError}
                     onChange={updateDraftText}
                     onSelectionChange={setDraftSelection}
                     onNoteChange={setDraftNote}
@@ -691,6 +725,7 @@ export function App({ commands = tauriCommands }: AppProps) {
                     onAccept={acceptDraftProposal}
                     onReject={rejectDraftProposal}
                     onSave={() => void saveDraft()}
+                    onApplyVoiceLearning={() => void applyVoiceLearning()}
                   />
                 ) : ciceroContext ? (
                   <StageChatPanel
@@ -1430,6 +1465,9 @@ function DraftCanvas({
   decisionStatus,
   decisionError,
   voiceRulesHarness,
+  voiceLearning,
+  voiceLearningStatus,
+  voiceLearningError,
   onChange,
   onSelectionChange,
   onNoteChange,
@@ -1437,7 +1475,8 @@ function DraftCanvas({
   onPropose,
   onAccept,
   onReject,
-  onSave
+  onSave,
+  onApplyVoiceLearning
 }: {
   state: DraftCanvasState;
   value: string;
@@ -1449,6 +1488,9 @@ function DraftCanvas({
   decisionStatus: "idle" | "capturing" | "captured" | "error";
   decisionError?: AppError;
   voiceRulesHarness: VoiceRulesHarness;
+  voiceLearning?: VoiceLearningLoop;
+  voiceLearningStatus: "idle" | "saving" | "saved";
+  voiceLearningError?: AppError;
   onChange(value: string): void;
   onSelectionChange(selection: DraftSelection): void;
   onNoteChange(value: string): void;
@@ -1457,6 +1499,7 @@ function DraftCanvas({
   onAccept(): void;
   onReject(): void;
   onSave(): void;
+  onApplyVoiceLearning(): void;
 }) {
   const wordCount = draftWordCount(value);
   const statusLabel = status === "dirty" ? "Unsaved" : status === "saving" ? "Saving" : status === "saved" ? "Saved" : "Ready";
@@ -1541,7 +1584,14 @@ function DraftCanvas({
         </div>
       ) : null}
 
-      <VoiceRulesPanel harness={voiceRulesHarness} title="Voice & rules" />
+      <VoiceRulesPanel
+        harness={voiceRulesHarness}
+        title="Voice & rules"
+        learning={voiceLearning}
+        learningStatus={voiceLearningStatus}
+        learningError={voiceLearningError}
+        onApplyLearning={onApplyVoiceLearning}
+      />
 
       <MarkdownEditor
         ariaLabel="Draft markdown"
@@ -1650,8 +1700,24 @@ function EvalStagePanel({ run }: { run: EvalRun }) {
   );
 }
 
-function VoiceRulesPanel({ harness, title }: { harness: VoiceRulesHarness; title: string }) {
+function VoiceRulesPanel({
+  harness,
+  title,
+  learning,
+  learningStatus = "idle",
+  learningError,
+  onApplyLearning
+}: {
+  harness: VoiceRulesHarness;
+  title: string;
+  learning?: VoiceLearningLoop;
+  learningStatus?: "idle" | "saving" | "saved";
+  learningError?: AppError;
+  onApplyLearning?: () => void;
+}) {
   const visibleViolations = harness.violations.slice(0, 5);
+  const visibleSuggestions = learning?.suggestions.slice(0, 4) ?? [];
+  const learningLabel = learningStatus === "saving" ? "Applying" : learningStatus === "saved" ? "Applied" : "Apply voice learning";
 
   return (
     <section className="voice-rules-panel" aria-label={title}>
@@ -1681,6 +1747,29 @@ function VoiceRulesPanel({ harness, title }: { harness: VoiceRulesHarness; title
       ) : (
         <p className="rule-empty">No rule violations in this draft.</p>
       )}
+
+      {visibleSuggestions.length ? (
+        <div className="voice-learning">
+          <div>
+            <strong>Learned voice</strong>
+            <small>{learning?.targetPath}</small>
+          </div>
+          <ul>
+            {visibleSuggestions.map((suggestion) => (
+              <li key={suggestion.id}>{suggestion.ruleText}</li>
+            ))}
+          </ul>
+          <button type="button" onClick={onApplyLearning} disabled={!onApplyLearning || learningStatus === "saving"}>
+            <Save size={15} />
+            {learningLabel}
+          </button>
+          {learningError ? (
+            <p className="rule-empty">
+              {learningError.code}: {learningError.message}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
     </section>
   );
 }

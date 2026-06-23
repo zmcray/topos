@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import type { WorkspaceInventory } from "../src/domain/scan";
-import { buildVoiceRulesHarness } from "../src/domain/rules";
+import { buildVoiceLearningLoop, buildVoiceLearningWrite, buildVoiceRulesHarness } from "../src/domain/rules";
+import { parseWorkspaceInventory } from "../src/domain/topos";
 
 describe("voice rules harness", () => {
   it("loads canonical and user-added rule files from scanned markdown", () => {
@@ -53,6 +54,68 @@ describe("voice rules harness", () => {
     expect(harness.violations).toEqual([]);
     expect(harness.summary.status).toBe("no-rules");
   });
+
+  it("derives learned voice suggestions from accepted draft edit decisions", () => {
+    const workspace = inventory([
+      file("operator/draft.md", "# Draft\n\nThis is important for operators."),
+      file(
+        "operator/DECISIONS.md",
+        "# Decisions\n\n## 2026-06-23T10:00:00Z - Draft\n\n- Decision: Accepted draft edit.\n- Why: Local draft proposal accepted in Topos.\n- Original: This is really very important for operators.\n- Replacement: This is important for operators.\n"
+      )
+    ]);
+    const thesis = parseWorkspaceInventory(workspace).theses[0];
+
+    const learning = buildVoiceLearningLoop(workspace, thesis);
+
+    expect(learning.suggestions).toEqual([
+      expect.objectContaining({
+        pattern: "really very",
+        replacement: "This is important for operators.",
+        ruleText: 'Avoid "really very"; prefer "important".',
+        sourcePath: "operator/DECISIONS.md"
+      })
+    ]);
+  });
+
+  it("builds a thesis-local voice-rules markdown write and dedupes existing suggestions", () => {
+    const workspace = inventory([
+      file("operator/draft.md", "# Draft\n\nThis is important for operators."),
+      file(
+        "operator/DECISIONS.md",
+        "# Decisions\n\n## 2026-06-23T10:00:00Z - Draft\n\n- Decision: Accepted draft edit.\n- Why: Local draft proposal accepted in Topos.\n- Original: This is really very important for operators.\n- Replacement: This is important for operators.\n"
+      ),
+      file("operator/voice-rules.md", '# Voice Rules\n\n## Learned from accepted edits\n\n- Avoid "really very"; prefer "important".', 42)
+    ]);
+    const thesis = parseWorkspaceInventory(workspace).theses[0];
+
+    const learning = buildVoiceLearningLoop(workspace, thesis);
+    const write = buildVoiceLearningWrite(workspace, thesis, learning.suggestions);
+
+    expect(learning.suggestions).toEqual([]);
+    expect(write).toBeUndefined();
+  });
+
+  it("appends learned suggestions to a readable thesis-local voice rules file", () => {
+    const workspace = inventory([
+      file("operator/draft.md", "# Draft\n\nThis is important for operators."),
+      file(
+        "operator/DECISIONS.md",
+        "# Decisions\n\n## 2026-06-23T10:00:00Z - Draft\n\n- Decision: Accepted draft edit.\n- Why: Local draft proposal accepted in Topos.\n- Original: This is really very important for operators.\n- Replacement: This is important for operators.\n"
+      )
+    ]);
+    const thesis = parseWorkspaceInventory(workspace).theses[0];
+    const learning = buildVoiceLearningLoop(workspace, thesis);
+
+    const write = buildVoiceLearningWrite(workspace, thesis, learning.suggestions);
+
+    expect(write).toEqual(
+      expect.objectContaining({
+        relativePath: "operator/voice-rules.md",
+        expectedModifiedAt: undefined,
+        content: expect.stringContaining('- Avoid "really very"; prefer "important".')
+      })
+    );
+  });
 });
 
 function inventory(files: WorkspaceInventory["files"]): WorkspaceInventory {
@@ -71,7 +134,7 @@ function inventory(files: WorkspaceInventory["files"]): WorkspaceInventory {
   };
 }
 
-function file(relativePath: string, content: string): WorkspaceInventory["files"][number] {
+function file(relativePath: string, content: string, modifiedAt?: number): WorkspaceInventory["files"][number] {
   const parts = relativePath.split("/");
   return {
     id: relativePath,
@@ -79,6 +142,7 @@ function file(relativePath: string, content: string): WorkspaceInventory["files"
     name: parts.at(-1) ?? relativePath,
     directory: parts.slice(0, -1).join("/"),
     sizeBytes: content.length,
+    modifiedAt,
     content
   };
 }
