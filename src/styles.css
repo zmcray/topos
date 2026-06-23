@@ -185,9 +185,13 @@ summary:focus-visible,
 
 .toolbar {
   display: grid;
-  grid-template-columns: 1fr 36px 36px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 6px;
   min-width: 0;
+}
+
+.toolbar button:first-child {
+  grid-column: span 2;
 }
 
 .toolbar button,
@@ -209,6 +213,7 @@ summary:focus-visible,
   justify-content: center;
   gap: 6px;
   min-height: 36px;
+  min-width: 0;
   padding: 0 8px;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
@@ -261,6 +266,7 @@ summary:focus-visible,
 }
 
 .toolbar button:hover,
+.toolbar button[aria-current="page"],
 .thesis-row:hover,
 .stage-row:hover,
 .thesis-card:hover {
@@ -320,6 +326,12 @@ summary:focus-visible,
   font-size: 0.77rem;
   line-height: 1.35;
   white-space: nowrap;
+}
+
+.thesis-review-line,
+.card-review-flag {
+  color: #d0a036 !important;
+  font-weight: 800 !important;
 }
 
 .scan-status dl {
@@ -528,6 +540,54 @@ summary:focus-visible,
   margin: 0 auto;
 }
 
+.setup-workspace {
+  display: grid;
+  align-content: start;
+  gap: 20px;
+  max-width: 920px;
+  min-width: 0;
+  margin: 0 auto;
+}
+
+.setup-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 360px);
+  gap: 24px;
+  align-items: end;
+  min-width: 0;
+  padding: 8px 0 24px;
+  border-bottom: 1px solid var(--soft-line);
+}
+
+.setup-hero h1 {
+  margin: 3px 0 0;
+  color: var(--text);
+  font-family: "Newsreader", Georgia, "Times New Roman", serif;
+  font-size: 3.1rem;
+  font-weight: 400;
+  line-height: 1.05;
+  letter-spacing: 0;
+}
+
+.setup-hero p {
+  max-width: 620px;
+  margin: 10px 0 0;
+  color: var(--muted-text);
+  font-size: 0.96rem;
+  line-height: 1.5;
+}
+
+.setup-provider-card {
+  max-width: 540px;
+  padding: 16px;
+  background: var(--panel);
+}
+
+.setup-provider-card .primary-action {
+  justify-self: start;
+  min-width: 168px;
+}
+
 .portfolio-overview {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(320px, 420px);
@@ -594,7 +654,7 @@ summary:focus-visible,
 
 .board {
   display: grid;
-  grid-template-columns: repeat(7, minmax(150px, 1fr));
+  grid-template-columns: repeat(9, minmax(150px, 1fr));
   gap: 10px;
   overflow-x: auto;
   padding-bottom: 2px;
@@ -632,6 +692,21 @@ summary:focus-visible,
 .thesis-card span {
   color: var(--accent);
   font-weight: 600;
+}
+
+.thesis-card .card-review-flag {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 22px;
+  padding: 0 7px;
+  border: 1px solid rgba(208, 160, 54, 0.42);
+  border-radius: 999px;
+  color: #e2c36c;
+  background: rgba(208, 160, 54, 0.12);
+  font-size: 0.68rem;
+  text-transform: uppercase;
 }
 
 .thesis-card small {
@@ -720,6 +795,14 @@ summary:focus-visible,
   background: var(--field);
 }
 
+.masthead-meta div.needs-review {
+  background: rgba(208, 160, 54, 0.1);
+}
+
+.masthead-meta div.needs-review dd {
+  color: #e2c36c;
+}
+
 .masthead-meta dt {
   color: var(--faint-text);
   font-family: "IBM Plex Mono", "SFMono-Regular", Consolas, monospace;
@@ -770,7 +853,7 @@ summary:focus-visible,
 
 .pipeline-track {
   display: grid;
-  grid-template-columns: repeat(7, minmax(118px, 1fr));
+  grid-template-columns: repeat(9, minmax(118px, 1fr));
   gap: 7px;
   min-width: 0;
   overflow-x: auto;
@@ -858,6 +941,16 @@ summary:focus-visible,
   background: transparent;
 }
 
+.stage-state.scaffold {
+  border: 2px dashed var(--moss);
+  background: transparent;
+}
+
+.stage-state.needs-review {
+  color: #e2c36c;
+  background: rgba(208, 160, 54, 0.13);
+}
+
 .stage-workspace {
   display: grid;
   grid-template-columns: minmax(420px, 1fr) minmax(260px, 340px);
@@ -875,7 +968,6 @@ summary:focus-visible,
 
 .reader,
 .context-panel,
-.cicero-panel,
 .block-workspace-panel,
 .lock-ledger {
   min-width: 0;
@@ -886,7 +978,6 @@ summary:focus-visible,
 }
 
 .context-panel,
-.cicero-panel,
 .block-workspace-panel,
 .lock-ledger {
   align-self: start;
@@ -985,6 +1076,32 @@ summary:focus-visible,
   min-width: 0;
   padding-top: 18px;
   border-top: 1px solid var(--soft-line);
+}
+
+.review-banner {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 9px 10px;
+  border: 1px solid rgba(208, 160, 54, 0.42);
+  border-radius: var(--radius-md);
+  color: #e2c36c;
+  background: rgba(208, 160, 54, 0.11);
+}
+
+.review-banner span {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+
+.review-banner strong {
+  color: #efeee8;
 }
 
 .artifact-plane pre {
@@ -1147,9 +1264,42 @@ summary:focus-visible,
   color: var(--muted-text);
 }
 
+.composer-capture-controls {
+  display: grid;
+  grid-template-columns: minmax(120px, 0.8fr) minmax(150px, 1fr) minmax(150px, 1fr);
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--soft-line);
+}
+
+.composer-capture-controls label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.composer-capture-controls label > span {
+  color: var(--muted-text);
+  font-family: "IBM Plex Mono", "SFMono-Regular", Consolas, monospace;
+  font-size: 0.66rem;
+  text-transform: uppercase;
+}
+
+.composer-capture-controls select {
+  width: 100%;
+  min-width: 0;
+  min-height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  background: var(--field);
+  outline: 0;
+}
+
 .composer-actions {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 36px;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;
 }
@@ -1161,6 +1311,14 @@ summary:focus-visible,
   font-size: 0.86rem;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.composer-button-group {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
 }
 
 .composer-actions button {
@@ -1176,6 +1334,15 @@ summary:focus-visible,
   cursor: pointer;
 }
 
+.composer-actions .composer-capture-button {
+  gap: 6px;
+  width: auto;
+  min-width: 0;
+  padding: 0 10px;
+  color: var(--text);
+  font-weight: 800;
+}
+
 .composer-actions button:hover {
   border-color: var(--moss);
   color: var(--text);
@@ -1183,6 +1350,8 @@ summary:focus-visible,
 }
 
 .composer-actions .send-button {
+  flex: 0 0 36px;
+  width: 36px;
   color: var(--bg);
   border-color: var(--accent);
   background: var(--accent);
@@ -1685,7 +1854,7 @@ summary:focus-visible,
 
 .block-summary-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
 }
 
@@ -1697,6 +1866,16 @@ summary:focus-visible,
   border: 1px solid #373733;
   border-radius: 7px;
   background: #1c1c1a;
+}
+
+.block-summary-grid span.needs-review {
+  border-color: rgba(208, 160, 54, 0.42);
+  background: rgba(208, 160, 54, 0.1);
+}
+
+.block-summary-grid span.needs-review strong,
+.block-summary-grid span.needs-review small {
+  color: #e2c36c;
 }
 
 .block-summary-grid strong {
@@ -1738,7 +1917,6 @@ summary:focus-visible,
   font-size: 0.7rem;
 }
 
-.block-create-form,
 .provider-settings {
   display: grid;
   gap: 8px;
@@ -1749,14 +1927,12 @@ summary:focus-visible,
   background: #1c1c1a;
 }
 
-.block-create-form label,
 .provider-settings label {
   display: grid;
   gap: 4px;
   min-width: 0;
 }
 
-.block-create-form label > span,
 .provider-settings label > span {
   color: #918d83;
   font-family: "IBM Plex Mono", "SFMono-Regular", Consolas, monospace;
@@ -1764,9 +1940,6 @@ summary:focus-visible,
   text-transform: uppercase;
 }
 
-.block-create-form input,
-.block-create-form select,
-.block-create-form textarea,
 .provider-settings input,
 .provider-settings select,
 .provider-settings textarea,
@@ -1781,8 +1954,6 @@ summary:focus-visible,
   outline: 0;
 }
 
-.block-create-form input,
-.block-create-form select,
 .provider-settings input,
 .provider-settings select,
 .block-list select {
@@ -1790,7 +1961,6 @@ summary:focus-visible,
   padding: 0 8px;
 }
 
-.block-create-form textarea,
 .provider-settings textarea,
 .block-list textarea {
   min-height: 68px;
@@ -2066,18 +2236,6 @@ summary:focus-visible,
   gap: 14px;
 }
 
-.cicero-panel {
-  display: grid;
-  gap: 14px;
-}
-
-.cicero-mission {
-  margin: 0;
-  color: #efeee8;
-  font-size: 0.95rem;
-  line-height: 1.5;
-}
-
 .context-block {
   padding-top: 12px;
   border-top: 1px solid #373733;
@@ -2159,6 +2317,7 @@ summary:focus-visible,
   .app-shell.rail-collapsed,
   .thesis-masthead,
   .portfolio-overview,
+  .setup-hero,
   .stage-pipeline,
   .stage-workspace,
   .stage-workspace.with-lock-ledger {
@@ -2169,7 +2328,8 @@ summary:focus-visible,
     max-width: none;
   }
 
-  .portfolio-workspace {
+  .portfolio-workspace,
+  .setup-workspace {
     max-width: none;
   }
 
@@ -2190,7 +2350,7 @@ summary:focus-visible,
   }
 
   .board {
-    grid-template-columns: repeat(7, minmax(180px, 1fr));
+    grid-template-columns: repeat(9, minmax(180px, 1fr));
   }
 
   .chat-workbench {
@@ -2204,12 +2364,14 @@ summary:focus-visible,
     padding: 14px;
   }
 
-  .portfolio-overview {
+  .portfolio-overview,
+  .setup-hero {
     gap: 16px;
     padding-bottom: 18px;
   }
 
-  .portfolio-overview h1 {
+  .portfolio-overview h1,
+  .setup-hero h1 {
     font-size: 2.45rem;
   }
 
@@ -2223,6 +2385,10 @@ summary:focus-visible,
 
   .toolbar {
     grid-template-columns: 1fr;
+  }
+
+  .toolbar button:first-child {
+    grid-column: auto;
   }
 
   .thesis-masthead {
@@ -2258,7 +2424,7 @@ summary:focus-visible,
   }
 
   .pipeline-track {
-    grid-template-columns: repeat(7, minmax(138px, 1fr));
+    grid-template-columns: repeat(9, minmax(138px, 1fr));
   }
 
   .text-plane {
@@ -2284,5 +2450,18 @@ summary:focus-visible,
 
   .composer-actions {
     grid-template-columns: minmax(0, 1fr) 36px;
+  }
+
+  .composer-capture-controls,
+  .composer-actions {
+    grid-template-columns: 1fr;
+  }
+
+  .composer-button-group {
+    justify-content: stretch;
+  }
+
+  .composer-actions .composer-capture-button {
+    flex: 1 1 auto;
   }
 }

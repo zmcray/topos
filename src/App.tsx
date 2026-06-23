@@ -11,6 +11,7 @@ import {
   RotateCcw,
   Save,
   Send,
+  Settings,
   Sparkles,
   StickyNote,
   Unlock,
@@ -81,10 +82,12 @@ interface ChatMessage {
 }
 
 type BlockSaveStatus = "idle" | "dirty" | "saving" | "saved";
+type AppScreen = "workspace" | "cicero-setup";
 
 export function App({ commands = tauriCommands }: AppProps) {
   const [inventory, setInventory] = useState<WorkspaceInventory>(sampleInventory);
   const [appState, setAppState] = useState<AppState>({});
+  const [activeScreen, setActiveScreen] = useState<AppScreen>("workspace");
   const [selectedThesisId, setSelectedThesisId] = useState<string>();
   const [selectedStage, setSelectedStage] = useState<StageKey>("capture");
   const [railStageFilter, setRailStageFilter] = useState<StageKey | "all">("all");
@@ -234,6 +237,7 @@ export function App({ commands = tauriCommands }: AppProps) {
     try {
       const nextInventory = await commands.chooseWorkspace();
       setInventory(nextInventory);
+      setActiveScreen("workspace");
       setSelectedThesisId(undefined);
       setSelectedStage("capture");
       setAppState({ workspacePath: nextInventory.workspacePath });
@@ -259,6 +263,29 @@ export function App({ commands = tauriCommands }: AppProps) {
     }
   }
 
+  async function createPaper() {
+    const workingTitle = window.prompt("Working title");
+    if (!workingTitle?.trim()) return;
+
+    setIsLoading(true);
+    setError(undefined);
+    try {
+      const nextInventory = await commands.createPaper(workingTitle.trim());
+      const nextWorkspace = parseWorkspaceInventory(nextInventory);
+      const createdThesis = findCreatedThesis(nextWorkspace, workingTitle);
+      setInventory(nextInventory);
+      setSelectedThesisId(createdThesis?.id);
+      setSelectedStage("capture");
+      if (createdThesis) {
+        setAppState(await commands.saveSelection(createdThesis.id, "capture"));
+      }
+    } catch (caught) {
+      setError(normalizeError(caught));
+    } finally {
+      setIsLoading(false);
+    }
+  }
+
   async function clearWorkspace() {
     setIsLoading(true);
     setError(undefined);
@@ -266,6 +293,7 @@ export function App({ commands = tauriCommands }: AppProps) {
       const nextState = await commands.clearWorkspace();
       setAppState(nextState);
       setInventory(sampleInventory);
+      setActiveScreen("workspace");
       setSelectedThesisId(undefined);
       setSelectedStage("capture");
     } catch (caught) {
@@ -276,15 +304,21 @@ export function App({ commands = tauriCommands }: AppProps) {
   }
 
   async function selectThesis(thesis: Thesis) {
+    setActiveScreen("workspace");
     setSelectedThesisId(thesis.id);
     setSelectedStage(thesis.currentStage);
     setAppState(await commands.saveSelection(thesis.id, thesis.currentStage));
   }
 
   async function showHome() {
+    setActiveScreen("workspace");
     setSelectedThesisId(undefined);
     setSelectedStage("capture");
     setAppState(await commands.saveSelection(undefined, undefined));
+  }
+
+  function showCiceroSetup() {
+    setActiveScreen("cicero-setup");
   }
 
   async function selectStage(stage: StageKey) {
@@ -557,6 +591,19 @@ export function App({ commands = tauriCommands }: AppProps) {
                 <FolderOpen size={16} />
                 Workspace
               </button>
+              <button type="button" onClick={createPaper} title="Create new paper" disabled={isLoading}>
+                <Plus size={16} />
+                New
+              </button>
+              <button
+                type="button"
+                onClick={showCiceroSetup}
+                title="Cicero setup"
+                aria-current={activeScreen === "cicero-setup" ? "page" : undefined}
+              >
+                <Settings size={16} />
+                Setup
+              </button>
               <button
                 type="button"
                 className="icon-button"
@@ -589,6 +636,7 @@ export function App({ commands = tauriCommands }: AppProps) {
                     <small className="thesis-stage-line">
                       {STAGE_LABELS[thesis.currentStage]} · {thesis.completedStages.length}/{STAGES.length} locked
                     </small>
+                    {needsReviewCount(thesis) ? <small className="thesis-review-line">{needsReviewCount(thesis)} needs review</small> : null}
                     <small className="thesis-folder-line">{thesis.folder}</small>
                   </span>
                   <ChevronRight size={16} />
@@ -601,7 +649,20 @@ export function App({ commands = tauriCommands }: AppProps) {
       </aside>
 
       <section className="workspace">
-        {selectedThesis ? (
+        {activeScreen === "cicero-setup" ? (
+          <CiceroSetupScreen
+            providerState={ciceroProviderState}
+            provider={ciceroProvider}
+            model={ciceroModel}
+            apiKey={ciceroApiKey}
+            settingsStatus={ciceroSettingsStatus}
+            settingsError={ciceroSettingsError}
+            onProviderChange={setCiceroProvider}
+            onModelChange={setCiceroModel}
+            onApiKeyChange={setCiceroApiKey}
+            onSaveSettings={() => void saveCiceroSettings()}
+          />
+        ) : selectedThesis ? (
           <section className="selected-workspace">
             <SelectedThesisMasthead thesis={selectedThesis} selectedStage={selectedStage} />
             <StagePipeline thesis={selectedThesis} selectedStage={selectedStage} onSelect={(stage) => void selectStage(stage)} />
@@ -642,6 +703,7 @@ export function App({ commands = tauriCommands }: AppProps) {
                     error={ciceroError}
                     isStreaming={isCiceroStreaming}
                     onSend={sendCiceroMessage}
+                    onCreateBlock={createBlock}
                     onAcceptProposal={(proposal) => void acceptCiceroProposal(proposal)}
                     onRejectProposal={rejectCiceroProposal}
                   />
@@ -660,7 +722,6 @@ export function App({ commands = tauriCommands }: AppProps) {
                         saveStatus={blockSaveStatus}
                         error={blockSaveError}
                         onSelectBlock={setSelectedBlockId}
-                        onCreateBlock={createBlock}
                         onUpdateBlock={updateBlock}
                         onSaveBlocks={() => void saveBlocks()}
                       />
@@ -668,21 +729,6 @@ export function App({ commands = tauriCommands }: AppProps) {
                   </>
                 ) : (
                   <>
-                    {ciceroContext ? (
-                      <CiceroPanel
-                        context={ciceroContext}
-                        providerState={ciceroProviderState}
-                        provider={ciceroProvider}
-                        model={ciceroModel}
-                        apiKey={ciceroApiKey}
-                        settingsStatus={ciceroSettingsStatus}
-                        settingsError={ciceroSettingsError}
-                        onProviderChange={setCiceroProvider}
-                        onModelChange={setCiceroModel}
-                        onApiKeyChange={setCiceroApiKey}
-                        onSaveSettings={() => void saveCiceroSettings()}
-                      />
-                    ) : null}
                     {selectedStage === "eval" ? <VoiceRulesPanel harness={voiceRulesHarness} title="Eval voice signal" /> : null}
                     {blockWorkspace ? (
                       <BlockWorkspacePanel
@@ -692,7 +738,6 @@ export function App({ commands = tauriCommands }: AppProps) {
                         saveStatus={blockSaveStatus}
                         error={blockSaveError}
                         onSelectBlock={setSelectedBlockId}
-                        onCreateBlock={createBlock}
                         onUpdateBlock={updateBlock}
                         onSaveBlocks={() => void saveBlocks()}
                       />
@@ -746,7 +791,7 @@ function StageFilter({
             onClick={() => onSelect(stage)}
             aria-pressed={selectedStage === stage}
           >
-            {STAGE_LABELS[stage].replace(" / Spine", "")}
+            {STAGE_LABELS[stage]}
           </button>
         ))}
       </div>
@@ -758,6 +803,7 @@ function SelectedThesisMasthead({ thesis, selectedStage }: { thesis: Thesis; sel
   const activeStage = thesis.stageArtifacts.find((artifact) => artifact.stage === selectedStage);
   const lockedCount = thesis.completedStages.length;
   const thesisSignal = thesis.resumeContext.thesisSentence ?? thesis.resumeContext.contextSignal;
+  const reviewSummary = activeStage ? formatStageReviewSummary(activeStage) : undefined;
 
   return (
     <header className="thesis-masthead">
@@ -774,6 +820,10 @@ function SelectedThesisMasthead({ thesis, selectedStage }: { thesis: Thesis; sel
         <div>
           <dt>Artifact</dt>
           <dd>{activeStage?.relativePath ?? "No artifact yet"}</dd>
+        </div>
+        <div className={activeStage?.review.status === "needs-review" ? "needs-review" : undefined}>
+          <dt>Review</dt>
+          <dd>{activeStage?.review.status === "needs-review" ? `Needs review: ${reviewSummary}` : "Current"}</dd>
         </div>
         <div>
           <dt>Locked</dt>
@@ -811,7 +861,7 @@ function StagePipeline({
             <StageStateIcon artifact={artifact} isActive={artifact.stage === selectedStage} />
             <span>
               <strong>{artifact.label}</strong>
-              <small>{artifact.relativePath ?? "No artifact yet"}</small>
+              <small>{formatPipelineStageLine(artifact)}</small>
             </span>
           </button>
         ))}
@@ -827,12 +877,24 @@ function StageStateIcon({
   artifact: Thesis["stageArtifacts"][number];
   isActive: boolean;
 }) {
+  if (artifact.review.status === "needs-review") {
+    return (
+      <span className="stage-state needs-review" aria-label="Needs review">
+        <AlertTriangle size={12} />
+      </span>
+    );
+  }
+
   if (artifact.exists) {
     return (
       <span className="stage-state locked" aria-label="Locked">
         <Lock size={12} />
       </span>
     );
+  }
+
+  if (artifact.scaffold) {
+    return <span className={isActive ? "stage-state active" : "stage-state scaffold"} aria-label={isActive ? "Active scaffold" : "Scaffold"} />;
   }
 
   return <span className={isActive ? "stage-state active" : "stage-state open"} aria-label={isActive ? "Active" : "Open"} />;
@@ -848,6 +910,7 @@ function StageChatPanel({
   error,
   isStreaming,
   onSend,
+  onCreateBlock,
   onAcceptProposal,
   onRejectProposal
 }: {
@@ -860,9 +923,12 @@ function StageChatPanel({
   error?: AppError;
   isStreaming: boolean;
   onSend(message: string): void;
+  onCreateBlock(input: { stage: BlockEditStage; argumentRole: ArgumentRole; spineSlot?: SpineSlotKey; content: string }): void;
   onAcceptProposal(proposal: CiceroActionProposal): void;
   onRejectProposal(proposal: CiceroActionProposal): void;
 }) {
+  const reviewSummary = activeStage ? formatStageReviewSummary(activeStage) : undefined;
+
   return (
     <article className="chat-workbench" aria-label={`${STAGE_LABELS[selectedStage]} workspace`}>
       <section className="text-plane" aria-label="Stage text">
@@ -890,9 +956,21 @@ function StageChatPanel({
           )}
         </div>
 
-        {activeStage?.exists ? (
+        {activeStage?.relativePath ? (
           <div className="artifact-plane">
-            <span className="eyebrow">{activeStage.relativePath}</span>
+            <span className="eyebrow">
+              {activeStage.relativePath}
+              {activeStage.scaffold ? " · scaffold" : ""}
+            </span>
+            {activeStage.review.status === "needs-review" && reviewSummary ? (
+              <div className="review-banner">
+                <AlertTriangle size={16} />
+                <span>
+                  <strong>Needs review</strong>
+                  {reviewSummary}
+                </span>
+              </div>
+            ) : null}
             <pre>{activeStage.content}</pre>
           </div>
         ) : (
@@ -958,6 +1036,7 @@ function StageChatPanel({
         disabled={isStreaming || providerState.status === "blocked"}
         statusLabel={providerState.status === "blocked" ? "Configure Cicero provider" : "Cicero · local context"}
         onSend={onSend}
+        onCreateBlock={onCreateBlock}
       />
     </article>
   );
@@ -967,14 +1046,42 @@ function ChatComposer({
   selectedStage,
   disabled,
   statusLabel,
-  onSend
+  onSend,
+  onCreateBlock
 }: {
   selectedStage: StageKey;
   disabled?: boolean;
   statusLabel: string;
   onSend(message: string): void;
+  onCreateBlock?(input: { stage: BlockEditStage; argumentRole: ArgumentRole; spineSlot?: SpineSlotKey; content: string }): void;
 }) {
   const [message, setMessage] = useState("");
+  const initialStage = isEditableStage(selectedStage) ? selectedStage : "capture";
+  const [captureStage, setCaptureStage] = useState<BlockEditStage>(initialStage);
+  const [captureRole, setCaptureRole] = useState<ArgumentRole>(defaultRoleForStage(initialStage));
+  const [captureSpineSlot, setCaptureSpineSlot] = useState<SpineSlotKey | "">("");
+
+  useEffect(() => {
+    setCaptureStage(initialStage);
+    setCaptureRole(defaultRoleForStage(initialStage));
+    setCaptureSpineSlot("");
+  }, [initialStage]);
+
+  const trimmedMessage = message.trim();
+  const inputDisabled = Boolean(disabled && !onCreateBlock);
+  const canSend = Boolean(trimmedMessage) && !disabled;
+  const canCaptureBlock = Boolean(trimmedMessage) && Boolean(onCreateBlock) && !inputDisabled;
+
+  function captureBlock() {
+    if (!trimmedMessage || !onCreateBlock) return;
+    onCreateBlock({
+      stage: captureStage,
+      argumentRole: captureRole,
+      spineSlot: captureSpineSlot || undefined,
+      content: trimmedMessage
+    });
+    setMessage("");
+  }
 
   return (
     <form
@@ -982,9 +1089,8 @@ function ChatComposer({
       aria-label="Cicero chat composer"
       onSubmit={(event) => {
         event.preventDefault();
-        const next = message.trim();
-        if (!next || disabled) return;
-        onSend(next);
+        if (!canSend) return;
+        onSend(trimmedMessage);
         setMessage("");
       }}
     >
@@ -994,13 +1100,72 @@ function ChatComposer({
         rows={3}
         value={message}
         onChange={(event) => setMessage(event.currentTarget.value)}
-        disabled={disabled}
+        disabled={inputDisabled}
       />
+      {onCreateBlock ? (
+        <div className="composer-capture-controls" aria-label="Block capture metadata">
+          <label>
+            <span>Stage</span>
+            <select
+              aria-label="Block stage"
+              value={captureStage}
+              onChange={(event) => {
+                const stage = event.currentTarget.value as BlockEditStage;
+                setCaptureStage(stage);
+                setCaptureRole(defaultRoleForStage(stage));
+              }}
+            >
+              {BLOCK_EDIT_STAGES.map((stage) => (
+                <option key={stage} value={stage}>
+                  {STAGE_LABELS[stage]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <span>Role</span>
+            <select
+              aria-label="Argument role"
+              value={captureRole}
+              onChange={(event) => setCaptureRole(event.currentTarget.value as ArgumentRole)}
+            >
+              {ARGUMENT_ROLES.map((role) => (
+                <option key={role} value={role}>
+                  {ARGUMENT_ROLE_LABELS[role]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <span>Spine</span>
+            <select
+              aria-label="Spine slot"
+              value={captureSpineSlot}
+              onChange={(event) => setCaptureSpineSlot(event.currentTarget.value as SpineSlotKey | "")}
+            >
+              <option value="">Unlinked</option>
+              {SPINE_SLOT_KEYS.map((slot) => (
+                <option key={slot} value={slot}>
+                  {SPINE_SLOT_LABELS[slot]}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      ) : null}
       <div className="composer-actions">
         <span>{statusLabel}</span>
-        <button type="submit" className="send-button" aria-label="Send message" disabled={disabled || !message.trim()}>
-          <Send size={18} />
-        </button>
+        <div className="composer-button-group">
+          {onCreateBlock ? (
+            <button type="button" className="composer-capture-button" onClick={captureBlock} disabled={!canCaptureBlock}>
+              <Plus size={16} />
+              Add block
+            </button>
+          ) : null}
+          <button type="submit" className="send-button" aria-label="Send message" disabled={!canSend}>
+            <Send size={18} />
+          </button>
+        </div>
       </div>
     </form>
   );
@@ -1016,7 +1181,7 @@ function LockLedger({
   selectedStage: StageKey;
 }) {
   const items = buildLockLedgerItems(thesis, activeStage, selectedStage);
-  const title = selectedStage === "premise" ? "Spine locks" : "Beat locks";
+  const title = selectedStage === "spine" ? "Spine locks" : "Beat locks";
 
   return (
     <aside className="lock-ledger" aria-label="Locked context">
@@ -1025,7 +1190,7 @@ function LockLedger({
         <h2>{title}</h2>
       </div>
       <p className="lock-ledger-note">
-        {selectedStage === "premise"
+        {selectedStage === "spine"
           ? "Track the thesis and spine points that later stages must preserve."
           : "Track the argument beats that drafting and proof should not drift from."}
       </p>
@@ -1054,7 +1219,6 @@ function BlockWorkspacePanel({
   saveStatus,
   error,
   onSelectBlock,
-  onCreateBlock,
   onUpdateBlock,
   onSaveBlocks
 }: {
@@ -1064,7 +1228,6 @@ function BlockWorkspacePanel({
   saveStatus: BlockSaveStatus;
   error?: AppError;
   onSelectBlock(blockId: string): void;
-  onCreateBlock(input: { stage: BlockEditStage; argumentRole: ArgumentRole; spineSlot?: SpineSlotKey; content: string }): void;
   onUpdateBlock(blockId: string, input: { stage?: BlockEditStage; argumentRole?: ArgumentRole; spineSlot?: SpineSlotKey; content?: string }): void;
   onSaveBlocks(): void;
 }) {
@@ -1073,14 +1236,10 @@ function BlockWorkspacePanel({
     return counts;
   }, new Map());
   const roles = Array.from(roleCounts.entries()).sort(([a], [b]) => ARGUMENT_ROLE_LABELS[a].localeCompare(ARGUMENT_ROLE_LABELS[b]));
-  const initialStage = isEditableStage(selectedStage) ? selectedStage : "capture";
-  const [newStage, setNewStage] = useState<BlockEditStage>(initialStage);
-  const [newRole, setNewRole] = useState<ArgumentRole>(defaultRoleForStage(initialStage));
-  const [newSpineSlot, setNewSpineSlot] = useState<SpineSlotKey | "">("");
-  const [newContent, setNewContent] = useState("");
   const visibleBlocks = workspace.blocks.slice(0, 10);
   const diagnostics = workspace.diagnostics.slice(0, 4);
   const completeness = workspace.spine.completeness;
+  const reviewBlockCount = workspace.blocks.filter((block) => block.status === "needs-review").length;
   const nextSlot = completeness.nextMissingSlot ? SPINE_SLOT_LABELS[completeness.nextMissingSlot] : "Complete";
   const statusLabel =
     saveStatus === "dirty"
@@ -1130,78 +1289,11 @@ function BlockWorkspacePanel({
           <strong>{workspace.diagnostics.length}</strong>
           <small>diagnostics</small>
         </span>
+        <span className={reviewBlockCount ? "needs-review" : undefined}>
+          <strong>{reviewBlockCount}</strong>
+          <small>review</small>
+        </span>
       </div>
-
-      <form
-        className="block-create-form"
-        aria-label="Create block"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (!newContent.trim()) return;
-          onCreateBlock({
-            stage: newStage,
-            argumentRole: newRole,
-            spineSlot: newSpineSlot || undefined,
-            content: newContent
-          });
-          setNewContent("");
-        }}
-      >
-        <label>
-          <span>Stage</span>
-          <select
-            aria-label="Block stage"
-            value={newStage}
-            onChange={(event) => {
-              const stage = event.currentTarget.value as BlockEditStage;
-              setNewStage(stage);
-              setNewRole(defaultRoleForStage(stage));
-            }}
-          >
-            {BLOCK_EDIT_STAGES.map((stage) => (
-              <option key={stage} value={stage}>
-                {STAGE_LABELS[stage]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          <span>Role</span>
-          <select aria-label="Argument role" value={newRole} onChange={(event) => setNewRole(event.currentTarget.value as ArgumentRole)}>
-            {ARGUMENT_ROLES.map((role) => (
-              <option key={role} value={role}>
-                {ARGUMENT_ROLE_LABELS[role]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          <span>Spine</span>
-          <select
-            aria-label="Spine slot"
-            value={newSpineSlot}
-            onChange={(event) => setNewSpineSlot(event.currentTarget.value as SpineSlotKey | "")}
-          >
-            <option value="">Unlinked</option>
-            {SPINE_SLOT_KEYS.map((slot) => (
-              <option key={slot} value={slot}>
-                {SPINE_SLOT_LABELS[slot]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <textarea
-          aria-label="Block content"
-          placeholder="Capture a claim, beat, receipt, objection, or draft move..."
-          value={newContent}
-          onChange={(event) => setNewContent(event.currentTarget.value)}
-          rows={3}
-        />
-        <button type="submit" className="primary-action" disabled={!newContent.trim()}>
-          <Plus size={15} />
-          Add block
-        </button>
-      </form>
 
       <section className="block-role-cloud" aria-label="Argument roles">
         {roles.length ? (
@@ -1373,7 +1465,7 @@ function DraftCanvas({
     decisionStatus === "capturing" ? "Decision pending" : decisionStatus === "captured" ? "Decision captured" : undefined;
 
   return (
-    <article className="reader draft-canvas">
+    <article className="reader draft-canvas" aria-label="Draft canvas">
       <div className="draft-topbar">
         <div className="section-heading">
           <span className="eyebrow">Draft Canvas</span>
@@ -1622,6 +1714,7 @@ function PortfolioBoard({
                 >
                   <strong>{thesis.title}</strong>
                   <span>{thesis.completedStages.length}/{STAGES.length} stages</span>
+                  {needsReviewCount(thesis) ? <span className="card-review-flag">Needs review</span> : null}
                   <small className="thesis-card-folder">{thesis.folder}</small>
                   <small>{thesis.resumeContext.contextSignal}</small>
                 </button>
@@ -1666,8 +1759,7 @@ function PortfolioOverview({ workspace }: { workspace: ParsedWorkspace }) {
   );
 }
 
-function CiceroPanel({
-  context,
+function CiceroSetupScreen({
   providerState,
   provider,
   model,
@@ -1679,7 +1771,6 @@ function CiceroPanel({
   onApiKeyChange,
   onSaveSettings
 }: {
-  context: CiceroStageContext;
   providerState: CiceroProviderState;
   provider: string;
   model: string;
@@ -1692,25 +1783,27 @@ function CiceroPanel({
   onSaveSettings(): void;
 }) {
   return (
-    <aside className="cicero-panel" aria-label="Cicero">
-      <div className="section-heading">
-        <span className="eyebrow">Cicero</span>
-        <h2>Stage counsel</h2>
-      </div>
-      <p className="cicero-mission">{context.mission}</p>
+    <section className="setup-workspace" aria-label="Cicero setup">
+      <header className="setup-hero">
+        <div>
+          <span className="eyebrow">Setup</span>
+          <h1>Cicero provider</h1>
+          <p>Configure the local provider used by live stage counsel. The working surface only shows provider status.</p>
+        </div>
+        <div className={`provider-state ${providerState.status}`}>
+          <strong>{providerState.status === "configured" ? "Provider configured" : "Provider missing"}</strong>
+          <span>{providerState.message}</span>
+        </div>
+      </header>
 
       <form
-        className="provider-settings"
+        className="provider-settings setup-provider-card"
         aria-label="Cicero provider settings"
         onSubmit={(event) => {
           event.preventDefault();
           onSaveSettings();
         }}
       >
-        <div className={`provider-state ${providerState.status}`}>
-          <strong>{providerState.status === "configured" ? "Provider configured" : "Provider missing"}</strong>
-          <span>{providerState.message}</span>
-        </div>
         <label>
           <span>Provider</span>
           <input aria-label="Provider" value={provider} placeholder="openai" onChange={(event) => onProviderChange(event.currentTarget.value)} />
@@ -1743,47 +1836,7 @@ function CiceroPanel({
           </div>
         ) : null}
       </form>
-
-      <div className="context-block">
-        <h3>Inputs in use</h3>
-        <ul className="input-list">
-          {context.contextInputs.map((input) => (
-            <li key={input.stage} className={input.present ? "input-row present" : "input-row missing"}>
-              <span>
-                <strong>{input.label}</strong>
-                <small>{input.relativePath ?? "Missing artifact"}</small>
-              </span>
-              {input.excerpt ? <p>{input.excerpt}</p> : null}
-            </li>
-          ))}
-        </ul>
-      </div>
-
-      {context.missingInputs.length ? (
-        <div className="context-block">
-          <h3>Missing inputs</h3>
-          <ul>
-            {context.missingInputs.map((input) => (
-              <li key={input.stage}>{input.action}</li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-
-      <div className="context-block">
-        <h3>Next moves</h3>
-        <ul>
-          {context.nextMoves.map((move) => (
-            <li key={move}>{move}</li>
-          ))}
-        </ul>
-      </div>
-
-      <div className="context-block">
-        <h3>Future wrapper</h3>
-        <p>{context.wrapperHook}</p>
-      </div>
-    </aside>
+    </section>
   );
 }
 
@@ -1843,7 +1896,7 @@ interface LockLedgerItem {
 }
 
 function isLockingStage(stage: StageKey): boolean {
-  return stage === "premise" || stage === "beats";
+  return stage === "spine" || stage === "beats";
 }
 
 function buildLockLedgerItems(
@@ -1853,15 +1906,16 @@ function buildLockLedgerItems(
 ): LockLedgerItem[] {
   const items: LockLedgerItem[] = [];
 
-  if (selectedStage === "premise") {
+  if (selectedStage === "spine") {
+    const completedActiveStage = activeStage?.exists ? activeStage : undefined;
     addLockLedgerItem(items, "Thesis sentence", thesis.resumeContext.thesisSentence, true);
     addLockLedgerItem(items, "Argument spine", thesis.resumeContext.argumentSpine, true);
 
-    for (const section of extractArtifactSections(activeStage)) {
+    for (const section of extractArtifactSections(completedActiveStage)) {
       addLockLedgerItem(items, section.label, section.body, Boolean(activeStage?.exists));
     }
 
-    for (const line of extractCandidateLines(activeStage?.content)) {
+    for (const line of extractCandidateLines(completedActiveStage?.content)) {
       addLockLedgerItem(items, `Spine point ${items.length + 1}`, line, Boolean(activeStage?.exists));
     }
 
@@ -1885,6 +1939,18 @@ function buildLockLedgerItems(
   }
 
   return items.slice(0, 5);
+}
+
+function findCreatedThesis(workspace: ParsedWorkspace, workingTitle: string): Thesis | undefined {
+  const normalizedTitle = normalizeTitleMatch(workingTitle);
+  return workspace.theses.find((thesis) => {
+    const folderLeaf = thesis.folder.split("/").at(-1) ?? thesis.folder;
+    return normalizeTitleMatch(thesis.title) === normalizedTitle || normalizeTitleMatch(folderLeaf) === normalizedTitle;
+  });
+}
+
+function normalizeTitleMatch(value: string): string {
+  return value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 }
 
 function addLockLedgerItem(items: LockLedgerItem[], label: string, value: string | undefined, locked: boolean) {
@@ -2054,5 +2120,23 @@ function formatTime(value: string): string {
 }
 
 function formatCount(count: number, noun: string): string {
-  return `${count} ${noun}${count === 1 ? "" : "s"}`;
+  const plural = noun === "thesis" ? "theses" : `${noun}s`;
+  return `${count} ${count === 1 ? noun : plural}`;
+}
+
+function needsReviewCount(thesis: Thesis): number {
+  return thesis.stageArtifacts.filter((artifact) => artifact.review.status === "needs-review").length;
+}
+
+function formatPipelineStageLine(artifact: Thesis["stageArtifacts"][number]): string {
+  if (artifact.review.status === "needs-review") return formatStageReviewSummary(artifact);
+  return artifact.relativePath ?? "No artifact yet";
+}
+
+function formatStageReviewSummary(artifact: Thesis["stageArtifacts"][number]): string {
+  if (artifact.review.status !== "needs-review") return "Current";
+  const firstReason = artifact.review.reasons[0];
+  if (!firstReason) return "Needs review";
+  const suffix = artifact.review.reasons.length > 1 ? ` +${artifact.review.reasons.length - 1}` : "";
+  return `${firstReason.upstreamLabel} changed after ${artifact.label}${suffix}`;
 }
