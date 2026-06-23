@@ -201,3 +201,18 @@ What the plan missed:
 New pattern:
 
 - For automation that could become external/networked later, first ship a pure planner that names work and verification criteria, then require explicit user approval before writing any generated artifact.
+
+## 2026-06-23 — MCR-278 Corpus Few-Shots
+
+What worked:
+
+- Raw scanned files are the right input for corpus examples because they can include decision logs and signed-off files without changing thesis parsing.
+- Excluding the active thesis from its own few-shot set keeps Cicero from echoing the current draft as if it were an external standard.
+
+What the plan missed:
+
+- Few-shot chat inclusion is easier to verify in the Cicero domain test than through the streaming UI, where text arrives incrementally.
+
+New pattern:
+
+- For compounding agent quality, start with inspectable local examples in prompt context before adding embeddings, vector stores, or training infrastructure.

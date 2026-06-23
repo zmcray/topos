@@ -48,6 +48,7 @@ import {
   type CiceroActionProposal,
   type CiceroProviderState
 } from "./domain/cicero-live";
+import { buildCorpusFewShotContext, type CorpusFewShotContext } from "./domain/corpus";
 import { buildAcceptedEditDecision, type AcceptedEditDecision } from "./domain/decisions";
 import {
   applyDraftProposal,
@@ -178,6 +179,10 @@ export function App({ commands = tauriCommands }: AppProps) {
   const researchAutomation = useMemo(
     () => (selectedThesis && isResearchAutomationStage(selectedStage) ? buildResearchAutomation(selectedThesis) : undefined),
     [selectedStage, selectedThesis]
+  );
+  const corpusFewShots = useMemo(
+    () => (selectedThesis ? buildCorpusFewShotContext(inventory, selectedThesis) : undefined),
+    [inventory, selectedThesis]
   );
 
   useEffect(() => {
@@ -560,6 +565,7 @@ export function App({ commands = tauriCommands }: AppProps) {
       thesis: selectedThesis,
       workspace: blockWorkspace,
       context: ciceroContext,
+      corpusFewShots,
       selectedBlockId,
       message
     });
@@ -774,6 +780,7 @@ export function App({ commands = tauriCommands }: AppProps) {
                     researchAutomation={researchAutomation}
                     researchSaveStatus={researchSaveStatus}
                     researchSaveError={researchSaveError}
+                    corpusFewShots={corpusFewShots}
                     onSend={sendCiceroMessage}
                     onCreateBlock={createBlock}
                     onSaveResearchBrief={() => void saveResearchBrief()}
@@ -985,6 +992,7 @@ function StageChatPanel({
   researchAutomation,
   researchSaveStatus,
   researchSaveError,
+  corpusFewShots,
   onSend,
   onCreateBlock,
   onSaveResearchBrief,
@@ -1002,6 +1010,7 @@ function StageChatPanel({
   researchAutomation?: ResearchAutomation;
   researchSaveStatus: "idle" | "saving" | "saved";
   researchSaveError?: AppError;
+  corpusFewShots?: CorpusFewShotContext;
   onSend(message: string): void;
   onCreateBlock(input: { stage: BlockEditStage; argumentRole: ArgumentRole; spineSlot?: SpineSlotKey; content: string }): void;
   onSaveResearchBrief(): void;
@@ -1065,6 +1074,7 @@ function StageChatPanel({
             onSave={onSaveResearchBrief}
           />
         ) : null}
+        {corpusFewShots ? <CorpusFewShotPanel context={corpusFewShots} /> : null}
       </section>
       <section className="live-cicero" aria-label="Live Cicero">
         <div className={`provider-state ${providerState.status}`}>
@@ -1128,6 +1138,28 @@ function StageChatPanel({
         onCreateBlock={onCreateBlock}
       />
     </article>
+  );
+}
+
+function CorpusFewShotPanel({ context }: { context: CorpusFewShotContext }) {
+  return (
+    <section className="corpus-few-shot" aria-label="Corpus examples">
+      <div>
+        <span className="eyebrow">Corpus</span>
+        <h3>{context.available ? `${context.examples.length} few-shot example${context.examples.length === 1 ? "" : "s"}` : "No corpus examples yet"}</h3>
+        <p>{context.available ? "Cicero will use these approved local examples as style and judgment references." : context.emptyReason}</p>
+      </div>
+      {context.available ? (
+        <ul>
+          {context.examples.map((example) => (
+            <li key={example.id}>
+              <strong>{example.label}</strong>
+              <span>{example.before ? `${example.before} -> ${example.after}` : example.after}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </section>
   );
 }
 

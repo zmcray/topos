@@ -10,6 +10,7 @@ import {
   type StageBlock
 } from "./blocks";
 import type { CiceroStageContext } from "./cicero";
+import type { CorpusFewShotContext } from "./corpus";
 import type { Thesis } from "./topos";
 
 export interface CiceroLocalSettings {
@@ -44,6 +45,7 @@ export interface CiceroTurnInput {
   thesis: Thesis;
   workspace: BlockWorkspace;
   context: CiceroStageContext;
+  corpusFewShots?: CorpusFewShotContext;
   selectedBlockId?: string;
   message: string;
 }
@@ -90,11 +92,17 @@ export function buildCiceroChatTurn(input: CiceroTurnInput): CiceroChatTurn {
       `Current roles: ${roleSummary || "none yet"}.`,
       `Next missing spine slot: ${nextSlot}.`,
       sourceLine,
+      corpusLine(input.corpusFewShots),
       `Recommended next move: ${input.context.nextMoves[0] ?? "Name the next concrete block change."}`,
       `User prompt: ${input.message.trim() || "No prompt supplied."}`
     ].join("\n"),
     proposals: buildStructuredActionProposals(input)
   };
+}
+
+function corpusLine(corpusFewShots: CorpusFewShotContext | undefined): string {
+  if (!corpusFewShots?.available) return "Few-shot corpus: no approved examples available yet.";
+  return `Few-shot corpus:\n${corpusFewShots.promptBullets.join("\n")}`;
 }
 
 export function buildStructuredActionProposals(input: CiceroTurnInput): CiceroActionProposal[] {
