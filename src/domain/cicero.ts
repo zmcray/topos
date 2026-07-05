@@ -1,4 +1,4 @@
-import { STAGE_LABELS, type StageArtifact, type StageKey, type Thesis } from "./topos";
+import { STAGE_LABELS, hasAuthoredContent, type StageArtifact, type StageKey, type Thesis } from "./topos";
 
 export interface CiceroStageDefinition {
   stage: StageKey;
@@ -171,7 +171,9 @@ function buildContextInput(
   stage: StageKey,
   flags: { required: boolean; active: boolean }
 ): CiceroContextInput {
-  const present = Boolean(artifact?.exists);
+  // A file that exists but holds no authored prose (empty scaffold, heading-only
+  // stub) must not count as context, or Cicero counsels against a phantom input.
+  const present = Boolean(artifact?.exists) && (artifact?.content === undefined || hasAuthoredContent(artifact.content));
   return {
     stage,
     label: STAGE_LABELS[stage],
@@ -181,7 +183,7 @@ function buildContextInput(
     reason: INPUT_REASONS[stage],
     relativePath: artifact?.relativePath,
     title: artifact?.title,
-    excerpt: artifact?.exists && artifact.content ? compactExcerpt(artifact.content) : undefined
+    excerpt: present && artifact?.content ? compactExcerpt(artifact.content) : undefined
   };
 }
 

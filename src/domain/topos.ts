@@ -708,8 +708,11 @@ function isWorkspaceRubricFile(file: WorkspaceFile): boolean {
 
 function isScaffoldFile(file: WorkspaceFile): boolean {
   if (!/<!--\s*topos:\s*scaffold\s*-->/i.test(file.content)) return false;
+  return !hasAuthoredContent(file.content);
+}
 
-  const withoutInstructionBlocks = file.content.replace(
+export function hasAuthoredContent(content: string): boolean {
+  const withoutInstructionBlocks = content.replace(
     /<!--\s*topos:\s*instructions:start\s*-->[\s\S]*?<!--\s*topos:\s*instructions:end\s*-->/gi,
     ""
   );
@@ -723,7 +726,7 @@ function isScaffoldFile(file: WorkspaceFile): boolean {
     .replace(/<!--[\s\S]*?-->/g, "")
     .trim();
 
-  return authoredContent.length === 0;
+  return authoredContent.length > 0;
 }
 
 function isWrapperFolderName(name: string): boolean {

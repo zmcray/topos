@@ -77,6 +77,22 @@ describe("Cicero stage context", () => {
     expect(context.nextMoves[0]).toContain("Research");
   });
 
+  it("treats heading-only stub files as missing inputs, not present context", () => {
+    const thesis = parseWorkspaceInventory(
+      baseInventory([
+        file("operator/premise.md", "# Operator\n\n## Thesis Line\n\nOperators win because they compound judgment."),
+        file("operator/spine.md", "# Spine\n\n## Argument Spine\n\n<!-- fill this in later -->")
+      ])
+    ).theses[0];
+
+    const context = buildCiceroStageContext(thesis, "spine");
+
+    const spineInput = context.contextInputs.find((input) => input.stage === "spine");
+    expect(spineInput?.present).toBe(false);
+    expect(spineInput?.excerpt).toBeUndefined();
+    expect(context.missingInputs.map((input) => input.stage)).toContain("spine");
+  });
+
   it("keeps excerpts compact instead of dumping full markdown files", () => {
     const longContent = `# Draft\n\n${"A long sentence about operating cadence. ".repeat(80)}Tail marker.`;
     const thesis = parseWorkspaceInventory(baseInventory([file("operator/draft.md", longContent)])).theses[0];
