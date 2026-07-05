@@ -1,3 +1,4 @@
+import { parseDecisionLog, type ParsedDecision } from "./decisions";
 import type { ScanDiagnostic, WorkspaceFile, WorkspaceInventory } from "./scan";
 
 export const STAGES = [
@@ -90,6 +91,7 @@ export interface Thesis {
   stageArtifacts: StageArtifact[];
   intakeArtifacts: StageArtifact[];
   resumeContext: ResumeContext;
+  decisions: ParsedDecision[];
 }
 
 export interface ParsedWorkspace {
@@ -296,7 +298,8 @@ function buildThesis(folder: string, files: WorkspaceFile[]): Thesis {
     completedStages,
     stageArtifacts,
     intakeArtifacts,
-    resumeContext: extractResumeContext(stageArtifacts, decisionContent)
+    resumeContext: extractResumeContext(stageArtifacts, decisionContent),
+    decisions: parseDecisionLog(decisionContent)
   };
 }
 

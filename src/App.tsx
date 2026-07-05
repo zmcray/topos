@@ -52,7 +52,7 @@ import {
   type CiceroProviderState
 } from "./domain/cicero-live";
 import { buildCorpusFewShotContext, type CorpusFewShotContext } from "./domain/corpus";
-import { buildAcceptedEditDecision, type AcceptedEditDecision } from "./domain/decisions";
+import { buildAcceptedEditDecision, type AcceptedEditDecision, type ParsedDecision } from "./domain/decisions";
 import {
   applyDraftProposal,
   buildDraftCanvasState,
@@ -498,7 +498,8 @@ export function App({ commands = tauriCommands }: AppProps) {
   async function saveBlocks(
     blocks = editableBlocks,
     decision = "Updated block workspace.",
-    why = "Stage-native block changes were approved inside Topos."
+    why = "Stage-native block changes were approved inside Topos.",
+    edit?: { original?: string; replacement?: string }
   ) {
     if (!selectedThesis || blockSaveStatus === "saving") return false;
 
@@ -510,7 +511,7 @@ export function App({ commands = tauriCommands }: AppProps) {
       for (const write of writes) {
         nextInventory = await commands.saveStageArtifact(selectedThesis.folder, write.relativePath, write.expectedModifiedAt, write.content);
       }
-      nextInventory = await commands.appendDecision(selectedThesis.folder, "blocks", decision, why);
+      nextInventory = await commands.appendDecision(selectedThesis.folder, "blocks", decision, why, edit?.original, edit?.replacement);
       setInventory(nextInventory);
       setEditableBlocks(blocks);
       setBlockSaveStatus("saved");
@@ -554,7 +555,11 @@ export function App({ commands = tauriCommands }: AppProps) {
       const nextBlocks = [...retainedBlocks, { ...block, order: retainedBlocks.length + 1 }];
       setEditableBlocks(nextBlocks);
       setSelectedBlockId(block.id);
-      const saved = await saveBlocks(nextBlocks, "Landed premise.", "The one-to-two sentence argument was saved in Topos.");
+      const previous = selectedThesis.stageArtifacts.find((artifact) => artifact.stage === "premise");
+      const saved = await saveBlocks(nextBlocks, "Landed premise.", "The one-to-two sentence argument was saved in Topos.", {
+        original: previous?.exists ? compactDecisionText(previous.content) : undefined,
+        replacement: compactDecisionText(content)
+      });
       setPremiseSaveStatus(saved ? "saved" : "idle");
     } catch (caught) {
       setPremiseError(normalizeError(caught));
@@ -577,7 +582,11 @@ export function App({ commands = tauriCommands }: AppProps) {
       const nextBlocks = [...retainedBlocks, { ...block, order: retainedBlocks.length + 1 }];
       setEditableBlocks(nextBlocks);
       setSelectedBlockId(block.id);
-      const saved = await saveBlocks(nextBlocks, `Updated ${STAGE_LABELS[stage]}.`, `${STAGE_LABELS[stage]} was saved from the focused stage surface.`);
+      const previous = selectedThesis.stageArtifacts.find((artifact) => artifact.stage === stage);
+      const saved = await saveBlocks(nextBlocks, `Updated ${STAGE_LABELS[stage]}.`, `${STAGE_LABELS[stage]} was saved from the focused stage surface.`, {
+        original: previous?.exists ? compactDecisionText(previous.content) : undefined,
+        replacement: compactDecisionText(content)
+      });
       setFocusedSaveStatus(saved ? "saved" : "idle");
     } catch (caught) {
       setFocusedError(normalizeError(caught));
@@ -750,10 +759,15 @@ export function App({ commands = tauriCommands }: AppProps) {
   }
 
   async function acceptCiceroProposal(proposal: CiceroActionProposal) {
+    const sourceBlock = editableBlocks.find((block) => block.id === proposal.sourceBlockId);
     const nextBlocks = applyCiceroActionProposal(editableBlocks, proposal);
+    const changedBlock = nextBlocks.find((block) => block.id === proposal.sourceBlockId);
     setEditableBlocks(nextBlocks);
     setCiceroProposals((proposals) => proposals.filter((candidate) => candidate.id !== proposal.id));
-    await saveBlocks(nextBlocks, `Accepted Cicero proposal: ${proposal.title}.`, proposal.rationale);
+    await saveBlocks(nextBlocks, `Accepted Cicero proposal: ${proposal.title}.`, proposal.rationale, {
+      original: sourceBlock ? describeBlockForDecision(sourceBlock) : undefined,
+      replacement: changedBlock ? describeBlockForDecision(changedBlock) : proposal.content
+    });
   }
 
   function rejectCiceroProposal(proposal: CiceroActionProposal) {
@@ -948,6 +962,7 @@ export function App({ commands = tauriCommands }: AppProps) {
                 ) : null}
               </div>
             </section>
+            <DecisionTrailPanel decisions={selectedThesis.decisions} selectedStage={selectedStage} />
           </section>
         ) : workspace.theses.length ? (
           <section className="portfolio-workspace">
@@ -960,6 +975,57 @@ export function App({ commands = tauriCommands }: AppProps) {
       </section>
     </main>
   );
+}
+
+function DecisionTrailPanel({ decisions, selectedStage }: { decisions: ParsedDecision[]; selectedStage: StageKey }) {
+  if (!decisions.length) return null;
+
+  const stageLabel = STAGE_LABELS[selectedStage].toLowerCase();
+  const forStage = decisions.filter((decision) => decision.stageLabel.toLowerCase() === stageLabel);
+  const shown = (forStage.length ? forStage : decisions).slice(0, 5);
+
+  return (
+    <section className="decision-trail" aria-label="Decision trail">
+      <div>
+        <span className="eyebrow">Decision trail</span>
+        <h3>{forStage.length ? `${STAGE_LABELS[selectedStage]} decisions` : "Recent decisions"}</h3>
+      </div>
+      <ul>
+        {shown.map((decision, index) => (
+          <li key={`${decision.timestamp}-${index}`}>
+            <strong>
+              {decision.stageLabel} · {formatDecisionTimestamp(decision.timestamp)}
+            </strong>
+            <span>{decision.decision}</span>
+            {decision.why ? <span className="decision-why">{decision.why}</span> : null}
+            {decision.original && decision.replacement ? (
+              <span className="decision-diff">
+                "{decision.original}" → "{decision.replacement}"
+              </span>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function formatDecisionTimestamp(timestamp: string): string {
+  const parsed = new Date(timestamp);
+  if (Number.isNaN(parsed.getTime())) return timestamp;
+  return parsed.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+}
+
+function compactDecisionText(value: string | undefined): string | undefined {
+  const clean = (value ?? "").replace(/\s+/g, " ").trim();
+  if (!clean) return undefined;
+  return clean.length > 160 ? `${clean.slice(0, 157).trim()}...` : clean;
+}
+
+function describeBlockForDecision(block: StageBlock): string | undefined {
+  const content = compactDecisionText(block.content);
+  const assignment = `${STAGE_LABELS[block.stage]} / ${block.argumentRole}${block.spineSlot ? ` / ${block.spineSlot}` : ""}`;
+  return content ? `[${assignment}] ${content}` : `[${assignment}]`;
 }
 
 function StageFilter({

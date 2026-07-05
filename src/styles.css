@@ -1445,6 +1445,55 @@ summary:focus-visible,
   line-height: 1.42;
 }
 
+.decision-trail {
+  display: grid;
+  gap: 10px;
+  max-width: 980px;
+  padding: 13px;
+  border: 1px solid var(--soft-line);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+}
+
+.decision-trail h3 {
+  margin: 0;
+  color: var(--text);
+  font-size: 0.95rem;
+}
+
+.decision-trail ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.decision-trail li {
+  display: grid;
+  gap: 2px;
+  color: var(--soft-text);
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+
+.decision-trail li strong {
+  color: var(--muted-text);
+  font-size: 0.72rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+.decision-trail .decision-why {
+  color: var(--muted-text);
+}
+
+.decision-trail .decision-diff {
+  color: var(--muted-text);
+  font-family: var(--mono, "IBM Plex Mono", monospace);
+  font-size: 0.74rem;
+}
+
 .research-missing-actions {
   display: flex;
   flex-wrap: wrap;

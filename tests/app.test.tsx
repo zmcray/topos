@@ -223,6 +223,34 @@ describe("App", () => {
     );
   });
 
+  it("shows the decision trail parsed back from DECISIONS.md", async () => {
+    const fakeCommands = commands({
+      loadAppState: vi.fn().mockResolvedValue({
+        workspacePath: "/tmp/topos",
+        lastThesisId: "operator",
+        lastStage: "draft"
+      }),
+      scanWorkspace: vi.fn().mockResolvedValue(
+        inventoryWithFiles([
+          file("operator/premise.md", "# Premise\n\n## Thesis Sentence\n\nOperators win.", 40),
+          file("operator/draft.md", "# Draft\n\nOperators win when handoffs tighten.", 41),
+          file(
+            "operator/DECISIONS.md",
+            "# Decisions\n\n## 2026-06-23T10:00:00Z - Draft\n\n- Decision: Accepted draft edit.\n- Why: Weakener removed.\n- Original: really very important\n- Replacement: important\n",
+            42
+          )
+        ])
+      )
+    });
+
+    render(<App commands={fakeCommands} />);
+
+    const trail = await screen.findByRole("region", { name: "Decision trail" });
+    expect(within(trail).getByText("Accepted draft edit.")).toBeInTheDocument();
+    expect(within(trail).getByText("Weakener removed.")).toBeInTheDocument();
+    expect(within(trail).getByText(/really very important/)).toBeInTheDocument();
+  });
+
   it("resolves a needs-review stage by re-saving it unchanged through Mark reviewed", async () => {
     const beatsContent = "# Beats\n\n- AI compresses handoff latency";
     const staleInventory = inventoryWithFiles([
@@ -757,7 +785,9 @@ describe("App", () => {
       "workspace-thesis",
       "blocks",
       "Landed premise.",
-      "The one-to-two sentence argument was saved in Topos."
+      "The one-to-two sentence argument was saved in Topos.",
+      undefined,
+      "AI-native operators win because they compress judgment loops."
     );
   });
 
@@ -819,7 +849,9 @@ describe("App", () => {
       "workspace-thesis",
       "blocks",
       expect.stringContaining("Accepted Cicero proposal"),
-      expect.any(String)
+      expect.any(String),
+      expect.stringContaining("[Capture / context"),
+      expect.stringContaining("[Capture / evidence")
     );
   });
 
