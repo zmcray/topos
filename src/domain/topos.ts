@@ -1,3 +1,4 @@
+import { parseDecisionLog, type ParsedDecision } from "./decisions";
 import type { ScanDiagnostic, WorkspaceFile, WorkspaceInventory } from "./scan";
 
 export const STAGES = [
@@ -90,6 +91,7 @@ export interface Thesis {
   stageArtifacts: StageArtifact[];
   intakeArtifacts: StageArtifact[];
   resumeContext: ResumeContext;
+  decisions: ParsedDecision[];
 }
 
 export interface ParsedWorkspace {
@@ -296,7 +298,8 @@ function buildThesis(folder: string, files: WorkspaceFile[]): Thesis {
     completedStages,
     stageArtifacts,
     intakeArtifacts,
-    resumeContext: extractResumeContext(stageArtifacts, decisionContent)
+    resumeContext: extractResumeContext(stageArtifacts, decisionContent),
+    decisions: parseDecisionLog(decisionContent)
   };
 }
 
@@ -497,7 +500,19 @@ function isDecisionFile(file: WorkspaceFile): boolean {
   return file.name.toLowerCase() === "decisions.md";
 }
 
+// An explicit `stage:` in YAML frontmatter beats any filename inference, so a
+// writer can name files freely without silent misclassification.
+export function frontmatterStage(content: string): StageKey | undefined {
+  const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---/.exec(content);
+  if (!frontmatter) return undefined;
+  const declared = /^stage:\s*["']?([a-z-]+)["']?\s*$/im.exec(frontmatter[1])?.[1];
+  return STAGES.includes(declared as StageKey) ? (declared as StageKey) : undefined;
+}
+
 function matchStage(file: WorkspaceFile): StageKey | undefined {
+  const declared = frontmatterStage(file.content);
+  if (declared) return declared;
+
   const scored = STAGES.map((stage) => ({
     stage,
     score: stageMatchScore(file, stage)
@@ -509,10 +524,11 @@ function matchStage(file: WorkspaceFile): StageKey | undefined {
 
 function scoreStageFile(file: WorkspaceFile, stage: StageKey): number {
   const name = file.name.toLowerCase();
+  const declaredMatch = frontmatterStage(file.content) === stage;
   const exactKeyword = STAGE_KEYWORDS[stage].some((keyword) => stripExtension(name) === keyword);
   const headingMatch = extractTitle(file.content)?.toLowerCase().includes(STAGE_LABELS[stage].split(" ")[0].toLowerCase());
 
-  return (exactKeyword ? 4 : 0) + (headingMatch ? 2 : 0) + Math.min(file.content.length / 5000, 1);
+  return (declaredMatch ? 10 : 0) + (exactKeyword ? 4 : 0) + (headingMatch ? 2 : 0) + Math.min(file.content.length / 5000, 1);
 }
 
 function stageMatchScore(file: WorkspaceFile, stage: StageKey): number {
@@ -708,8 +724,11 @@ function isWorkspaceRubricFile(file: WorkspaceFile): boolean {
 
 function isScaffoldFile(file: WorkspaceFile): boolean {
   if (!/<!--\s*topos:\s*scaffold\s*-->/i.test(file.content)) return false;
+  return !hasAuthoredContent(file.content);
+}
 
-  const withoutInstructionBlocks = file.content.replace(
+export function hasAuthoredContent(content: string): boolean {
+  const withoutInstructionBlocks = content.replace(
     /<!--\s*topos:\s*instructions:start\s*-->[\s\S]*?<!--\s*topos:\s*instructions:end\s*-->/gi,
     ""
   );
@@ -723,7 +742,7 @@ function isScaffoldFile(file: WorkspaceFile): boolean {
     .replace(/<!--[\s\S]*?-->/g, "")
     .trim();
 
-  return authoredContent.length === 0;
+  return authoredContent.length > 0;
 }
 
 function isWrapperFolderName(name: string): boolean {

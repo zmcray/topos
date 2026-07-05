@@ -3,8 +3,11 @@ import { describe, expect, it } from "vitest";
 import { buildBlockWorkspace } from "../src/domain/blocks";
 import { buildCiceroStageContext, getCiceroStageDefinition } from "../src/domain/cicero";
 import {
+  CICERO_CLAUDE_CODE_DEFAULT_MODEL,
+  CICERO_CLAUDE_CODE_PROVIDER,
   applyCiceroActionProposal,
   buildCiceroChatTurn,
+  buildCiceroProviderPrompt,
   buildCiceroProviderState,
   buildStructuredActionProposals
 } from "../src/domain/cicero-live";
@@ -74,6 +77,22 @@ describe("Cicero stage context", () => {
     expect(context.nextMoves[0]).toContain("Research");
   });
 
+  it("treats heading-only stub files as missing inputs, not present context", () => {
+    const thesis = parseWorkspaceInventory(
+      baseInventory([
+        file("operator/premise.md", "# Operator\n\n## Thesis Line\n\nOperators win because they compound judgment."),
+        file("operator/spine.md", "# Spine\n\n## Argument Spine\n\n<!-- fill this in later -->")
+      ])
+    ).theses[0];
+
+    const context = buildCiceroStageContext(thesis, "spine");
+
+    const spineInput = context.contextInputs.find((input) => input.stage === "spine");
+    expect(spineInput?.present).toBe(false);
+    expect(spineInput?.excerpt).toBeUndefined();
+    expect(context.missingInputs.map((input) => input.stage)).toContain("spine");
+  });
+
   it("keeps excerpts compact instead of dumping full markdown files", () => {
     const longContent = `# Draft\n\n${"A long sentence about operating cadence. ".repeat(80)}Tail marker.`;
     const thesis = parseWorkspaceInventory(baseInventory([file("operator/draft.md", longContent)])).theses[0];
@@ -120,6 +139,12 @@ describe("Cicero stage context", () => {
       provider: "openai",
       model: "gpt-4.1-mini",
       message: "Openai ready for local Cicero."
+    });
+    expect(buildCiceroProviderState({ ciceroProvider: CICERO_CLAUDE_CODE_PROVIDER })).toEqual({
+      status: "configured",
+      provider: CICERO_CLAUDE_CODE_PROVIDER,
+      model: CICERO_CLAUDE_CODE_DEFAULT_MODEL,
+      message: "Claude Code ready for local Cicero. Uses your logged-in Claude Code plan, not a stored API key."
     });
   });
 
@@ -206,6 +231,27 @@ describe("Cicero stage context", () => {
 
     expect(turn.text).toContain("Few-shot corpus");
     expect(turn.text).toContain("replace \"really very important\" with \"important\"");
+  });
+
+  it("builds a Claude Code prompt from local Cicero context", () => {
+    const thesis = parseWorkspaceInventory(
+      baseInventory([
+        file("operator/premise.md", "# Operator\n\n## Thesis Line\n\nOperators win because cadence compounds judgment."),
+        file("operator/spine.md", "# Spine\n\n## Argument Spine\n\nCadence compounds judgment.")
+      ])
+    ).theses[0];
+    const workspace = buildBlockWorkspace(thesis);
+    const prompt = buildCiceroProviderPrompt({
+      thesis,
+      workspace,
+      context: buildCiceroStageContext(thesis, "spine"),
+      message: "Pressure-test this."
+    });
+
+    expect(prompt).toContain("You are Cicero inside Topos");
+    expect(prompt).toContain("Active stage: Spine");
+    expect(prompt).toContain("Pressure-test this.");
+    expect(prompt).toContain("Operators win because cadence compounds judgment");
   });
 });
 

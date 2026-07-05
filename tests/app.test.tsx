@@ -23,7 +23,8 @@ describe("App", () => {
 
     await waitFor(() => expect(screen.queryByRole("region", { name: "Portfolio board" })).not.toBeInTheDocument());
     expect(screen.getByRole("heading", { name: "Operator's Moment" })).toBeInTheDocument();
-    expect(screen.getByRole("complementary", { name: "Block workspace" })).toBeInTheDocument();
+    expect(screen.getByRole("article", { name: "Draft canvas" })).toBeInTheDocument();
+    expect(screen.queryByRole("complementary", { name: "Block workspace" })).not.toBeInTheDocument();
   });
 
   it("collapses and expands the left rail", async () => {
@@ -88,7 +89,46 @@ describe("App", () => {
 
     expect(await screen.findByRole("heading", { name: "AI Optimist" })).toBeInTheDocument();
     expect(fakeCommands.createPaper).toHaveBeenCalledWith("AI Optimist");
-    expect(screen.getByText(/AI Optimist\/capture\.md · scaffold/)).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Capture workspace" })).toBeInTheDocument();
+    expect(screen.getAllByText(/AI Optimist\/capture\.md/).length).toBeGreaterThan(0);
+  });
+
+  it("keeps scaffolded eval open on a new paper", async () => {
+    const created = inventoryWithFiles([
+      file("AI Optimist/capture.md", scaffold("AI Optimist", "Capture"), 42),
+      file("AI Optimist/premise.md", scaffold("AI Optimist", "Premise"), 42),
+      file("AI Optimist/spine.md", scaffold("AI Optimist", "Spine"), 42),
+      file("AI Optimist/proof.md", scaffold("AI Optimist", "Proof"), 42),
+      file("AI Optimist/beats.md", scaffold("AI Optimist", "Beats"), 42),
+      file("AI Optimist/research.md", scaffold("AI Optimist", "Research"), 42),
+      file("AI Optimist/draft.md", scaffold("AI Optimist", "Draft"), 42),
+      file("AI Optimist/eval.md", scaffold("AI Optimist", "Eval"), 42),
+      file("AI Optimist/sign-off.md", scaffold("AI Optimist", "Sign-off"), 42)
+    ]);
+    const fakeCommands = commands({
+      createPaper: vi.fn().mockResolvedValue(created),
+      saveSelection: vi.fn().mockResolvedValue({
+        workspacePath: "/tmp/topos",
+        lastThesisId: "ai-optimist",
+        lastStage: "capture"
+      })
+    });
+    vi.spyOn(window, "prompt").mockReturnValue("AI Optimist");
+
+    render(<App commands={fakeCommands} />);
+    fireEvent.click(screen.getByTitle("Create new paper"));
+
+    const pipeline = await screen.findByRole("navigation", { name: "AI Optimist pipeline" });
+    fireEvent.click(within(pipeline).getByRole("button", { name: /Eval/i }));
+
+    expect(await screen.findByText("Not started")).toBeInTheDocument();
+    expect(screen.getByText("Scaffold")).toBeInTheDocument();
+    expect(screen.getByText("0/9 landed")).toBeInTheDocument();
+    expect(screen.queryByText(/0\/9 locked/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Blocked$/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Blockers$/i)).not.toBeInTheDocument();
+    expect(within(pipeline).getByLabelText("Active scaffold")).toBeInTheDocument();
+    expect(within(pipeline).queryByLabelText("Landed")).not.toBeInTheDocument();
   });
 
   it("refreshes the current workspace and updates diagnostics", async () => {
@@ -116,14 +156,17 @@ describe("App", () => {
     render(<App commands={commands()} />);
     await openSampleThesis(/Absorption Gap/);
 
-    expect(await screen.findByText("Cicero blocked")).toBeInTheDocument();
-    expect(screen.getByRole("form", { name: "Cicero chat composer" })).toBeInTheDocument();
-    expect(screen.getByText(/Catch raw material/)).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "Capture workspace" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Capture thought")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add documents" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Block stage")).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: /Proof No artifact yet/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Open Proof/i }));
 
-    await waitFor(() => expect(screen.getAllByText(/Map the research burden/).length).toBeGreaterThan(0));
-    expect(screen.getByText("Missing inputs")).toBeInTheDocument();
+    const proof = await screen.findByRole("region", { name: "Proof workspace" });
+    expect(within(proof).getByLabelText("Proof note")).toBeInTheDocument();
+    expect(within(proof).getByPlaceholderText("What would prove this to a skeptical reader?")).toBeInTheDocument();
+    expect(screen.queryByText("Missing inputs")).not.toBeInTheDocument();
   });
 
   it("surfaces proof-dossier research automation on proof stages", async () => {
@@ -140,7 +183,7 @@ describe("App", () => {
 
     const panel = await screen.findByRole("region", { name: "Research automation" });
     expect(within(panel).getByText("Proof-dossier brief ready")).toBeInTheDocument();
-    expect(within(panel).getByText(/strongest sourced objection/)).toBeInTheDocument();
+    expect(within(panel).getByText(/2 for/)).toBeInTheDocument();
     expect(within(panel).getByRole("button", { name: "Write research brief" })).toBeEnabled();
   });
 
@@ -180,7 +223,130 @@ describe("App", () => {
     );
   });
 
-  it("surfaces corpus few-shot examples in the stage workspace", async () => {
+  it("surfaces block write conflicts with a reload path when files changed on disk", async () => {
+    const fakeCommands = commands({
+      loadAppState: vi.fn().mockResolvedValue({
+        workspacePath: "/tmp/topos",
+        lastThesisId: "operator",
+        lastStage: "spine"
+      }),
+      scanWorkspace: vi.fn().mockResolvedValue(
+        inventoryWithFiles([
+          file("operator/premise.md", "# Premise\n\n## Thesis Sentence\n\nOperators win.", 40),
+          file("operator/spine.md", "# Spine\n\nBecause chain.", 41)
+        ])
+      ),
+      saveStageArtifact: vi
+        .fn()
+        .mockRejectedValue({ code: "DraftWriteConflict", message: "The file changed on disk." })
+    });
+
+    render(<App commands={fakeCommands} />);
+
+    const spine = await screen.findByRole("region", { name: "Spine workspace" });
+    fireEvent.change(within(spine).getByLabelText("Spine note"), { target: { value: "New spine point." } });
+    fireEvent.click(within(spine).getByRole("button", { name: "Save spine" }));
+
+    expect(await screen.findByText(/changed on disk since it was loaded/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Reload workspace" })).toBeInTheDocument();
+  });
+
+  it("applies learned voice suggestions to voice-rules.md from the draft stage", async () => {
+    const decisionsLog =
+      "# Decisions\n\n## 2026-06-23T10:00:00Z - Draft\n\n- Decision: Accepted draft edit.\n- Why: Weakener removed.\n- Original: really very important\n- Replacement: important\n";
+    const draftInventory = inventoryWithFiles([
+      file("operator/premise.md", "# Premise\n\n## Thesis Sentence\n\nOperators win.", 40),
+      file("operator/draft.md", "# Draft\n\nOperators win when handoffs tighten.", 41),
+      file("operator/DECISIONS.md", decisionsLog, 42)
+    ]);
+    const fakeCommands = commands({
+      loadAppState: vi.fn().mockResolvedValue({
+        workspacePath: "/tmp/topos",
+        lastThesisId: "operator",
+        lastStage: "draft"
+      }),
+      scanWorkspace: vi.fn().mockResolvedValue(draftInventory),
+      saveStageArtifact: vi.fn().mockResolvedValue(draftInventory),
+      appendDecision: vi.fn().mockResolvedValue(draftInventory)
+    });
+
+    render(<App commands={fakeCommands} />);
+
+    const panel = await screen.findByRole("region", { name: "Learned voice rules" });
+    fireEvent.click(within(panel).getByRole("button", { name: /Add to voice rules/ }));
+
+    await waitFor(() =>
+      expect(fakeCommands.saveStageArtifact).toHaveBeenCalledWith(
+        "operator",
+        "operator/voice-rules.md",
+        undefined,
+        expect.stringContaining("## Learned from accepted edits")
+      )
+    );
+    expect(fakeCommands.appendDecision).toHaveBeenCalledWith(
+      "operator",
+      "draft",
+      "Applied learned voice rules.",
+      expect.any(String)
+    );
+  });
+
+  it("shows the decision trail parsed back from DECISIONS.md", async () => {
+    const fakeCommands = commands({
+      loadAppState: vi.fn().mockResolvedValue({
+        workspacePath: "/tmp/topos",
+        lastThesisId: "operator",
+        lastStage: "draft"
+      }),
+      scanWorkspace: vi.fn().mockResolvedValue(
+        inventoryWithFiles([
+          file("operator/premise.md", "# Premise\n\n## Thesis Sentence\n\nOperators win.", 40),
+          file("operator/draft.md", "# Draft\n\nOperators win when handoffs tighten.", 41),
+          file(
+            "operator/DECISIONS.md",
+            "# Decisions\n\n## 2026-06-23T10:00:00Z - Draft\n\n- Decision: Accepted draft edit.\n- Why: Weakener removed.\n- Original: really very important\n- Replacement: important\n",
+            42
+          )
+        ])
+      )
+    });
+
+    render(<App commands={fakeCommands} />);
+
+    const trail = await screen.findByRole("region", { name: "Decision trail" });
+    expect(within(trail).getByText("Accepted draft edit.")).toBeInTheDocument();
+    expect(within(trail).getByText("Weakener removed.")).toBeInTheDocument();
+    expect(within(trail).getByText(/really very important/)).toBeInTheDocument();
+  });
+
+  it("resolves a needs-review stage by re-saving it unchanged through Mark reviewed", async () => {
+    const beatsContent = "# Beats\n\n- AI compresses handoff latency";
+    const staleInventory = inventoryWithFiles([
+      file("operator/premise.md", "# Premise\n\n## Thesis Sentence\n\nOperators win when AI compresses handoff latency.", 10),
+      file("operator/spine.md", "# Spine\n\n- AI compresses handoff latency", 50),
+      file("operator/beats.md", beatsContent, 20)
+    ]);
+    const fakeCommands = commands({
+      loadAppState: vi.fn().mockResolvedValue({
+        workspacePath: "/tmp/topos",
+        lastThesisId: "operator",
+        lastStage: "beats"
+      }),
+      scanWorkspace: vi.fn().mockResolvedValue(staleInventory),
+      saveStageArtifact: vi.fn().mockResolvedValue(staleInventory)
+    });
+
+    render(<App commands={fakeCommands} />);
+
+    const markReviewed = await screen.findByRole("button", { name: "Mark reviewed" });
+    fireEvent.click(markReviewed);
+
+    await waitFor(() =>
+      expect(fakeCommands.saveStageArtifact).toHaveBeenCalledWith("operator", "operator/beats.md", 20, beatsContent)
+    );
+  });
+
+  it("keeps focused stage workspaces free of corpus side panels", async () => {
     const fakeCommands = commands({
       loadAppState: vi.fn().mockResolvedValue({
         workspacePath: "/tmp/topos",
@@ -192,34 +358,78 @@ describe("App", () => {
 
     render(<App commands={fakeCommands} />);
 
-    const panel = await screen.findByRole("region", { name: "Corpus examples" });
-    expect(within(panel).getByText("2 few-shot examples")).toBeInTheDocument();
-    expect(within(panel).getByText(/really very important -> important/)).toBeInTheDocument();
-    expect(within(panel).getByText(/compound trust/)).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "Spine workspace" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Corpus examples" })).not.toBeInTheDocument();
   });
 
-  it("uses a top pipeline, chat composer, and lock ledger for spine work", async () => {
+  it("uses a top pipeline and focused spine workspace", async () => {
     render(<App commands={commands()} />);
     await openSampleThesis(/Absorption Gap/);
 
-    expect(await screen.findByRole("navigation", { name: "Absorption Gap pipeline" })).toBeInTheDocument();
-    expect(screen.getByRole("form", { name: "Cicero chat composer" })).toBeInTheDocument();
+    const absorptionPipeline = await screen.findByRole("navigation", { name: "Absorption Gap pipeline" });
+    expect(absorptionPipeline).toBeInTheDocument();
+    fireEvent.click(within(absorptionPipeline).getByRole("button", { name: /Spine/i }));
 
-    fireEvent.click(screen.getByRole("button", { name: /Spine absorption-gap\/spine\.md/i }));
-
-    expect(await screen.findByRole("complementary", { name: "Locked context" })).toBeInTheDocument();
-    expect(screen.getByText("Spine locks")).toBeInTheDocument();
-    expect(screen.getByText("Thesis sentence")).toBeInTheDocument();
+    const spine = await screen.findByRole("region", { name: "Spine workspace" });
+    expect(within(spine).getByLabelText("Spine note")).toBeInTheDocument();
+    expect(
+      within(spine).getByPlaceholderText("What are the few claims, turns, and dependencies that make the argument hold?")
+    ).toBeInTheDocument();
+    const outline = within(spine).getByRole("region", { name: "Spine outline" });
+    expect(within(outline).getByText("Because chain")).toBeInTheDocument();
+    expect(within(outline).getByText(/Model output only matters/)).toBeInTheDocument();
+    expect(within(outline).getByText("What question is the argument answering?")).toBeInTheDocument();
+    expect(screen.queryByRole("complementary", { name: "Landed context" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("complementary", { name: "Block workspace" })).not.toBeInTheDocument();
   });
 
-  it("shows missing Cicero inputs without crashing sparse workspaces", async () => {
+  it("shows drafted and landed spine details in the spine outline", async () => {
+    const fakeCommands = commands({
+      loadAppState: vi.fn().mockResolvedValue({
+        workspacePath: "/tmp/topos",
+        lastThesisId: "workspace-thesis",
+        lastStage: "spine"
+      }),
+      scanWorkspace: vi.fn().mockResolvedValue(
+        inventoryWithFiles([
+          file("workspace-thesis/premise.md", "# Premise\n\n## Thesis Line\n\nOperators win because cadence compounds judgment.", 40),
+          file(
+            "RUBRIC.md",
+            "# Rubric\n\n## Live question\n\nThis unrelated rubric text should never be shown inside the Spine outline even though it looks like a spine slot.",
+            41
+          ),
+          file(
+            "workspace-thesis/spine.md",
+            '# Spine\n\n## Thesis\n<!-- topos:block id="locked-thesis" role="thesis" stage="spine" status="locked" confidence="high" spine-slot="thesis" source="workspace-thesis/spine.md" -->\n\nOperators win because cadence compounds judgment.\n\n## Proof burden\n<!-- topos:block id="draft-proof" role="evidence" stage="spine" status="working" confidence="high" spine-slot="proof-burden" source="workspace-thesis/spine.md" -->\n\nShow repeated handoffs improve operating quality.',
+            42
+          )
+        ])
+      )
+    });
+
+    render(<App commands={fakeCommands} />);
+
+    const outline = await screen.findByRole("region", { name: "Spine outline" });
+    expect(within(outline).getByText("Thesis")).toBeInTheDocument();
+    await waitFor(() => expect(within(outline).getByText("Operators win because cadence compounds judgment.")).toBeInTheDocument());
+    expect(within(outline).getAllByText("landed").length).toBeGreaterThan(0);
+    expect(within(outline).getByText("Proof burden")).toBeInTheDocument();
+    expect(within(outline).getByText("Show repeated handoffs improve operating quality.")).toBeInTheDocument();
+    expect(within(outline).getAllByText("drafting").length).toBeGreaterThan(0);
+    expect(within(outline).getByText("What is the best objection?")).toBeInTheDocument();
+    expect(within(outline).queryByText(/unrelated rubric text/i)).not.toBeInTheDocument();
+  });
+
+  it("keeps sparse workspaces on the focused beats surface", async () => {
     render(<App commands={commands()} />);
     await openSampleThesis(/Absorption Gap/);
 
-    fireEvent.click(screen.getByRole("button", { name: /Beats No artifact yet/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Open Beats/i }));
 
-    await waitFor(() => expect(screen.getByText("Missing inputs")).toBeInTheDocument());
-    expect(screen.getByText(/Create or load Beats/)).toBeInTheDocument();
+    const beats = await screen.findByRole("region", { name: "Beats workspace" });
+    expect(within(beats).getByLabelText("Beats note")).toBeInTheDocument();
+    expect(within(beats).getByPlaceholderText("What sequence does the reader need to follow?")).toBeInTheDocument();
+    expect(screen.queryByText("Missing inputs")).not.toBeInTheDocument();
   });
 
   it("surfaces stale downstream stages without blocking workspace access", async () => {
@@ -270,7 +480,7 @@ describe("App", () => {
 
     render(<App commands={fakeCommands} />);
 
-    expect(await screen.findByRole("article", { name: "Beats workspace" })).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "Beats workspace" })).toBeInTheDocument();
     expect(screen.getAllByText(/Spine changed after Beats; review Beat 1/).length).toBeGreaterThan(0);
   });
 
@@ -429,7 +639,7 @@ describe("App", () => {
     expect(screen.getByText("Unsaved")).toBeInTheDocument();
   });
 
-  it("surfaces voice rule violations in the draft canvas", async () => {
+  it("keeps voice rule diagnostics out of the draft canvas", async () => {
     const fakeCommands = commands({
       loadAppState: vi.fn().mockResolvedValue({
         workspacePath: "/tmp/topos",
@@ -446,13 +656,12 @@ describe("App", () => {
 
     render(<App commands={fakeCommands} />);
 
-    const panel = await screen.findByRole("region", { name: "Voice & rules" });
-    await waitFor(() => expect(within(panel).getByText("2 violations")).toBeInTheDocument());
-    expect(within(panel).getByText("unlock value")).toBeInTheDocument();
-    expect(within(panel).getAllByText(/00_Context\/ai-tells\.md/).length).toBeGreaterThan(0);
+    expect(await screen.findByLabelText("Draft markdown")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Voice & rules" })).not.toBeInTheDocument();
+    expect(screen.queryByText("unlock value")).not.toBeInTheDocument();
   });
 
-  it("applies learned voice suggestions to thesis-local voice rules", async () => {
+  it("keeps learned voice actions out of the draft canvas", async () => {
     const initial = inventoryWithFiles([
       file("workspace-thesis/draft.md", "# Draft\n\nThis is important for operators.", 42),
       file(
@@ -461,39 +670,24 @@ describe("App", () => {
         43
       )
     ]);
-    const saved = inventoryWithFiles([
-      ...initial.files,
-      file("workspace-thesis/voice-rules.md", '# Voice Rules\n\n## Learned from accepted edits\n\n- Avoid "really very"; prefer "important".', 44)
-    ]);
     const fakeCommands = commands({
       loadAppState: vi.fn().mockResolvedValue({
         workspacePath: "/tmp/topos",
         lastThesisId: "workspace-thesis",
         lastStage: "draft"
       }),
-      scanWorkspace: vi.fn().mockResolvedValue(initial),
-      saveStageArtifact: vi.fn().mockResolvedValue(saved)
+      scanWorkspace: vi.fn().mockResolvedValue(initial)
     });
 
     render(<App commands={fakeCommands} />);
 
-    const panel = await screen.findByRole("region", { name: "Voice & rules" });
-    expect(await within(panel).findByText("Learned voice")).toBeInTheDocument();
-    expect(within(panel).getByText(/Avoid "really very"/)).toBeInTheDocument();
-
-    fireEvent.click(within(panel).getByRole("button", { name: "Apply voice learning" }));
-
-    await waitFor(() =>
-      expect(fakeCommands.saveStageArtifact).toHaveBeenCalledWith(
-        "workspace-thesis",
-        "workspace-thesis/voice-rules.md",
-        undefined,
-        expect.stringContaining('- Avoid "really very"; prefer "important".')
-      )
-    );
+    expect(await screen.findByLabelText("Draft markdown")).toBeInTheDocument();
+    expect(screen.queryByText("Learned voice")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Apply voice learning" })).not.toBeInTheDocument();
+    expect(fakeCommands.saveStageArtifact).not.toHaveBeenCalled();
   });
 
-  it("surfaces the voice rule signal on the eval stage", async () => {
+  it("keeps eval focused on the runner without a side rail", async () => {
     const fakeCommands = commands({
       loadAppState: vi.fn().mockResolvedValue({
         workspacePath: "/tmp/topos",
@@ -511,9 +705,9 @@ describe("App", () => {
 
     render(<App commands={fakeCommands} />);
 
-    const panel = await screen.findByRole("region", { name: "Eval voice signal" });
-    expect(within(panel).getByText("1 violation")).toBeInTheDocument();
-    expect(within(panel).getByText("seamless")).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "Eval runner" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Eval voice signal" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("complementary", { name: "Block workspace" })).not.toBeInTheDocument();
   });
 
   it("renders the eval runner with rubric source, depth score, and repairs", async () => {
@@ -546,22 +740,20 @@ describe("App", () => {
     expect(within(panel).getAllByText(/AI changes operating leverage/).length).toBeGreaterThan(0);
   });
 
-  it("renders a read-only block workspace summary for the selected thesis", async () => {
+  it("keeps the block workspace rail out of focused stage pages", async () => {
     render(<App commands={commands()} />);
     await openSampleThesis(/Operator's Moment/);
+    const pipeline = await screen.findByRole("navigation", { name: "Operator's Moment pipeline" });
+    fireEvent.click(within(pipeline).getByRole("button", { name: /Spine/i }));
 
-    const panel = await screen.findByRole("complementary", { name: "Block workspace" });
-    expect(within(panel).getByText("Block workspace")).toBeInTheDocument();
-    expect(within(panel).getByText("Spine coverage")).toBeInTheDocument();
-    expect(within(panel).getAllByText("thesis").length).toBeGreaterThan(0);
-    expect(within(panel).getAllByText("evidence").length).toBeGreaterThan(0);
+    expect(await screen.findByRole("region", { name: "Spine workspace" })).toBeInTheDocument();
+    expect(screen.queryByRole("complementary", { name: "Block workspace" })).not.toBeInTheDocument();
   });
 
-  it("creates and saves stage blocks through the command boundary", async () => {
+  it("captures thoughts immediately through the command boundary", async () => {
     const initial = inventoryWithFiles([file("workspace-thesis/capture.md", "# Capture\n\nExisting note.", 42)]);
     const saved = inventoryWithFiles([
-      file("workspace-thesis/capture.md", "# Capture\n\nExisting note.\n\n## Context\n\nNew block.", 43),
-      file("workspace-thesis/DECISIONS.md", "# Decisions\n\n- Decision: Updated block workspace.")
+      file("workspace-thesis/capture.md", "# Capture\n\nExisting note.\n\n## 2026-06-23 09:04\n\nNew block that starts inside Topos.", 43)
     ]);
     const fakeCommands = commands({
       loadAppState: vi.fn().mockResolvedValue({
@@ -576,15 +768,12 @@ describe("App", () => {
 
     render(<App commands={fakeCommands} />);
 
-    const panel = await screen.findByRole("complementary", { name: "Block workspace" });
-    const composer = screen.getByRole("form", { name: "Cicero chat composer" });
-    fireEvent.change(within(composer).getByLabelText("Message Cicero"), {
+    const capture = await screen.findByRole("region", { name: "Capture workspace" });
+    expect(screen.queryByRole("complementary", { name: "Block workspace" })).not.toBeInTheDocument();
+    fireEvent.change(within(capture).getByLabelText("Capture thought"), {
       target: { value: "New block that starts inside Topos." }
     });
-    fireEvent.click(within(composer).getByRole("button", { name: "Add block" }));
-
-    expect(within(panel).getByText("Unsaved blocks")).toBeInTheDocument();
-    fireEvent.click(within(panel).getByRole("button", { name: "Save blocks" }));
+    fireEvent.click(within(capture).getByRole("button", { name: "Capture thought" }));
 
     await waitFor(() =>
       expect(fakeCommands.saveStageArtifact).toHaveBeenCalledWith(
@@ -594,11 +783,79 @@ describe("App", () => {
         expect.stringContaining("New block that starts inside Topos.")
       )
     );
+    const savedContent = vi.mocked(fakeCommands.saveStageArtifact).mock.calls[0]?.[3] ?? "";
+    expect(savedContent).toMatch(/## \d{4}-\d{2}-\d{2} \d{2}:\d{2}/);
+    expect(fakeCommands.appendDecision).not.toHaveBeenCalled();
+    expect(fakeCommands.runCiceroProvider).not.toHaveBeenCalled();
+  });
+
+  it("imports capture documents from the focused capture surface", async () => {
+    const initial = inventoryWithFiles([file("workspace-thesis/capture.md", "# Capture\n\nExisting note.", 42)]);
+    const imported = inventoryWithFiles([
+      file("workspace-thesis/capture.md", "# Capture\n\nExisting note.", 42),
+      file("workspace-thesis/capture_sources/source-note.md", "# Source note\n\nImported material.", 43)
+    ]);
+    const fakeCommands = commands({
+      loadAppState: vi.fn().mockResolvedValue({
+        workspacePath: "/tmp/topos",
+        lastThesisId: "workspace-thesis",
+        lastStage: "capture"
+      }),
+      scanWorkspace: vi.fn().mockResolvedValue(initial),
+      importDocuments: vi.fn().mockResolvedValue(imported)
+    });
+
+    render(<App commands={fakeCommands} />);
+
+    const capture = await screen.findByRole("region", { name: "Capture workspace" });
+    fireEvent.click(within(capture).getByRole("button", { name: "Add documents" }));
+
+    await waitFor(() => expect(fakeCommands.importDocuments).toHaveBeenCalledWith("workspace-thesis"));
+    expect(await screen.findByText("Documents added")).toBeInTheDocument();
+  });
+
+  it("saves a one-to-two sentence premise from the focused premise surface", async () => {
+    const initial = inventoryWithFiles([file("workspace-thesis/capture.md", "# Capture\n\nRaw thought.", 40)]);
+    const saved = inventoryWithFiles([
+      file("workspace-thesis/premise.md", "# Workspace Thesis\n\n## Thesis\n\nAI-native operators win because they compress judgment loops.", 43),
+      file("workspace-thesis/DECISIONS.md", "# Decisions\n\n- Decision: Landed premise.")
+    ]);
+    const fakeCommands = commands({
+      loadAppState: vi.fn().mockResolvedValue({
+        workspacePath: "/tmp/topos",
+        lastThesisId: "workspace-thesis",
+        lastStage: "premise"
+      }),
+      scanWorkspace: vi.fn().mockResolvedValue(initial),
+      saveStageArtifact: vi.fn().mockResolvedValue(saved),
+      appendDecision: vi.fn().mockResolvedValue(saved)
+    });
+
+    render(<App commands={fakeCommands} />);
+
+    const premise = await screen.findByRole("region", { name: "Premise workspace" });
+    expect(within(premise).getByPlaceholderText("What is the one to two sentence argument you want to make?")).toBeInTheDocument();
+    expect(screen.queryByRole("complementary", { name: "Block workspace" })).not.toBeInTheDocument();
+    fireEvent.change(within(premise).getByLabelText("Premise argument"), {
+      target: { value: "AI-native operators win because they compress judgment loops." }
+    });
+    fireEvent.click(within(premise).getByRole("button", { name: "Save premise" }));
+
+    await waitFor(() =>
+      expect(fakeCommands.saveStageArtifact).toHaveBeenCalledWith(
+        "workspace-thesis",
+        "workspace-thesis/premise.md",
+        undefined,
+        expect.stringContaining("AI-native operators win because they compress judgment loops.")
+      )
+    );
     expect(fakeCommands.appendDecision).toHaveBeenCalledWith(
       "workspace-thesis",
       "blocks",
-      "Updated block workspace.",
-      "Stage-native block changes were approved inside Topos."
+      "Landed premise.",
+      "The one-to-two sentence argument was saved in Topos.",
+      undefined,
+      "AI-native operators win because they compress judgment loops."
     );
   });
 
@@ -622,10 +879,12 @@ describe("App", () => {
       saveAgentSettings: vi.fn().mockResolvedValue({
         workspacePath: "/tmp/topos",
         lastThesisId: "workspace-thesis",
-        lastStage: "capture",
-        ciceroProvider: "openai",
-        ciceroModel: "gpt-4.1-mini",
-        ciceroApiKey: "sk-local-test"
+        lastStage: "spine",
+        ciceroProvider: "claude-code",
+        ciceroModel: "sonnet"
+      }),
+      runCiceroProvider: vi.fn().mockResolvedValue({
+        text: "Claude Code says: promote the strongest mechanism."
       }),
       saveStageArtifact: vi.fn().mockResolvedValue(saved),
       appendDecision: vi.fn().mockResolvedValue(saved)
@@ -634,17 +893,20 @@ describe("App", () => {
     render(<App commands={fakeCommands} />);
 
     fireEvent.click(await screen.findByRole("button", { name: "Setup" }));
-    expect(await screen.findByText("Provider missing")).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("Provider"), { target: { value: "openai" } });
-    fireEvent.change(screen.getByLabelText("API key"), { target: { value: "sk-local-test" } });
+    expect(await screen.findByText("Provider configured")).toBeInTheDocument();
+    expect(screen.queryByLabelText("API key")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Save provider" }));
 
-    await waitFor(() => expect(fakeCommands.saveAgentSettings).toHaveBeenCalledWith("openai", "gpt-4.1-mini", "sk-local-test"));
+    await waitFor(() => expect(fakeCommands.saveAgentSettings).toHaveBeenCalledWith("claude-code", "sonnet", ""));
     await openSampleThesis(/workspace-thesis/i);
-    fireEvent.change(screen.getByLabelText("Message Cicero"), { target: { value: "Promote this into proof." } });
-    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+    const pipeline = (await screen.findAllByRole("navigation")).find((node) => node.getAttribute("aria-label")?.includes("pipeline"));
+    if (!pipeline) throw new Error("Expected a thesis pipeline.");
+    fireEvent.click(within(pipeline).getByRole("button", { name: /Spine/i }));
+    const spine = await screen.findByRole("region", { name: "Spine workspace" });
+    fireEvent.change(within(spine).getByLabelText("Spine note"), { target: { value: "Promote this into proof." } });
+    fireEvent.click(within(spine).getByRole("button", { name: "Ask Cicero" }));
 
-    expect(await screen.findByText(/Cicero is working the .* stage/)).toBeInTheDocument();
+    expect(await screen.findByText(/Claude Code says/)).toBeInTheDocument();
     const proposalPanel = await screen.findByRole("region", { name: "Review proposals" });
     const acceptButton = within(proposalPanel).getAllByRole("button", { name: "Accept proposal" })[0];
     await waitFor(() => expect(acceptButton).not.toBeDisabled());
@@ -655,11 +917,64 @@ describe("App", () => {
       "workspace-thesis",
       "blocks",
       expect.stringContaining("Accepted Cicero proposal"),
-      expect.any(String)
+      expect.any(String),
+      expect.stringContaining("[Capture / context"),
+      expect.stringContaining("[Capture / evidence")
     );
+
+    const undoButton = await screen.findByRole("button", { name: "Undo" });
+    fireEvent.click(undoButton);
+
+    await waitFor(() =>
+      expect(fakeCommands.appendDecision).toHaveBeenCalledWith(
+        "workspace-thesis",
+        "blocks",
+        expect.stringContaining("Undid Cicero proposal"),
+        expect.any(String),
+        undefined,
+        undefined
+      )
+    );
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Undo" })).not.toBeInTheDocument());
   });
 
-  it("surfaces low-confidence block diagnostics without replacing the stage workbench", async () => {
+  it("uses Claude Code provider without requiring an API key", async () => {
+    const initial = inventoryWithFiles([
+      file("workspace-thesis/capture.md", "# Capture\n\nA loose thought about operating cadence.", 42),
+      file("workspace-thesis/premise.md", "# Thesis\n\n## Thesis Line\n\nOperators win because cadence compounds judgment.", 43),
+      file("workspace-thesis/spine.md", "# Thesis\n\n## Thesis Sentence\n\nOperators win because cadence compounds judgment.", 43)
+    ]);
+    const fakeCommands = commands({
+      loadAppState: vi.fn().mockResolvedValue({
+        workspacePath: "/tmp/topos",
+        lastThesisId: "workspace-thesis",
+        lastStage: "capture",
+        ciceroProvider: "claude-code",
+        ciceroModel: "sonnet"
+      }),
+      scanWorkspace: vi.fn().mockResolvedValue(initial),
+      runCiceroProvider: vi.fn().mockResolvedValue({
+        text: "Claude Code says: keep the capture raw, then promote the strongest mechanism."
+      })
+    });
+
+    render(<App commands={fakeCommands} />);
+
+    const capture = await screen.findByRole("region", { name: "Capture workspace" });
+    fireEvent.change(within(capture).getByLabelText("Capture thought"), { target: { value: "What should I do next?" } });
+    fireEvent.click(within(capture).getByRole("button", { name: "Ask Cicero" }));
+
+    await waitFor(() =>
+      expect(fakeCommands.runCiceroProvider).toHaveBeenCalledWith(
+        "claude-code",
+        "sonnet",
+        expect.stringContaining("What should I do next?")
+      )
+    );
+    expect(await screen.findByText(/Claude Code says/)).toBeInTheDocument();
+  });
+
+  it("keeps low-confidence block diagnostics out of non-spine stage rails", async () => {
     const fakeCommands = commands({
       loadAppState: vi.fn().mockResolvedValue({
         workspacePath: "/tmp/topos",
@@ -677,12 +992,10 @@ describe("App", () => {
     render(<App commands={fakeCommands} />);
 
     expect(await screen.findByLabelText("Draft markdown")).toBeInTheDocument();
-    const panel = await screen.findByRole("complementary", { name: "Block workspace" });
-    expect(within(panel).getByText("Diagnostics")).toBeInTheDocument();
-    expect(within(panel).getByText(/Low-confidence block/)).toBeInTheDocument();
+    expect(screen.queryByRole("complementary", { name: "Block workspace" })).not.toBeInTheDocument();
   });
 
-  it("keeps the eval runner primary while the block workspace stays auxiliary", async () => {
+  it("keeps the eval runner primary without the block workspace rail", async () => {
     const fakeCommands = commands({
       loadAppState: vi.fn().mockResolvedValue({
         workspacePath: "/tmp/topos",
@@ -705,7 +1018,7 @@ describe("App", () => {
     render(<App commands={fakeCommands} />);
 
     expect(await screen.findByRole("region", { name: "Eval runner" })).toBeInTheDocument();
-    expect(await screen.findByRole("complementary", { name: "Block workspace" })).toBeInTheDocument();
+    expect(screen.queryByRole("complementary", { name: "Block workspace" })).not.toBeInTheDocument();
   });
 });
 
@@ -720,6 +1033,8 @@ function commands(overrides: Partial<ToposCommands> = {}): ToposCommands {
     loadAppState: vi.fn().mockResolvedValue({}),
     saveSelection: vi.fn().mockResolvedValue({}),
     saveAgentSettings: vi.fn().mockResolvedValue({}),
+    runCiceroProvider: vi.fn().mockResolvedValue({ text: "Local Cicero preview." }),
+    importDocuments: vi.fn().mockResolvedValue(inventoryWithFiles([])),
     clearWorkspace: vi.fn().mockResolvedValue({}),
     ...overrides
   };

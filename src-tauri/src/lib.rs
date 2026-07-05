@@ -25,6 +25,8 @@ pub fn run() {
             commands::load_app_state,
             commands::save_selection,
             commands::save_agent_settings,
+            commands::run_cicero_provider,
+            commands::import_documents,
             commands::clear_workspace
         ])
         .run(tauri::generate_context!())

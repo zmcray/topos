@@ -1,0 +1,171 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="2300" viewBox="0 0 1600 2300" role="img" aria-labelledby="title desc">
+  <title id="title">Topos logo concept sheet</title>
+  <desc id="desc">Eight Greek and Roman inspired logo directions for Topos.</desc>
+  <defs>
+    <style>
+      .bg { fill: #191917; }
+      .sheet-title { fill: #efeee8; font-family: Newsreader, Georgia, serif; font-size: 58px; font-weight: 500; letter-spacing: 0; }
+      .sheet-subtitle { fill: #c9c5ba; font-family: "IBM Plex Sans", Inter, Arial, sans-serif; font-size: 20px; letter-spacing: 0; }
+      .card { fill: #222220; stroke: #373733; stroke-width: 1.5; }
+      .mark-bg { fill: #1c1c1a; stroke: #2d2d2a; stroke-width: 1.25; }
+      .title { fill: #efeee8; font-family: "IBM Plex Sans", Inter, Arial, sans-serif; font-size: 26px; font-weight: 600; letter-spacing: 0; }
+      .note { fill: #918d83; font-family: "IBM Plex Sans", Inter, Arial, sans-serif; font-size: 15px; letter-spacing: 0; }
+      .wordmark { fill: #efeee8; font-family: Newsreader, Georgia, serif; font-size: 35px; font-weight: 500; letter-spacing: 6px; }
+      .line { fill: none; stroke: #efeee8; stroke-width: 12; stroke-linecap: round; stroke-linejoin: round; }
+      .line-thin { fill: none; stroke: #c9c5ba; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
+      .line-soft { fill: none; stroke: #85856d; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+      .line-muted { fill: none; stroke: #67645d; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+      .accent { fill: #d87948; }
+      .accent-stroke { fill: none; stroke: #d87948; stroke-width: 9; stroke-linecap: round; stroke-linejoin: round; }
+      .soft-fill { fill: #85856d; }
+      .tile { fill: #2a2a28; stroke: #373733; stroke-width: 2; }
+      .tile-lit { fill: #d87948; stroke: #d87948; stroke-width: 2; }
+      .tile-soft { fill: #85856d; stroke: #85856d; stroke-width: 2; }
+    </style>
+  </defs>
+
+  <rect class="bg" width="1600" height="2300"/>
+  <text class="sheet-title" x="90" y="105">Topos logo directions</text>
+  <text class="sheet-subtitle" x="92" y="145">Greek and Roman references translated into restrained, software-native marks.</text>
+
+  <g id="greek-key-route" transform="translate(80 210)">
+    <rect class="card" width="690" height="455" rx="8"/>
+    <rect class="mark-bg" x="38" y="38" width="230" height="230" rx="6"/>
+    <path class="line" d="M91 99H213V151H145V199H221V239H73V83H121V202"/>
+    <circle class="accent" cx="92" cy="99" r="12"/>
+    <circle class="accent" cx="221" cy="239" r="12"/>
+    <path class="accent-stroke" d="M92 99H213"/>
+    <text class="title" x="304" y="76">Greek key as route</text>
+    <text class="note" x="304" y="113">A meander becomes a path through an argument.</text>
+    <text class="note" x="304" y="139">Best for: place, navigation, structured thought.</text>
+    <text class="wordmark" x="304" y="233">TOPOS</text>
+  </g>
+
+  <g id="roman-city-grid" transform="translate(830 210)">
+    <rect class="card" width="690" height="455" rx="8"/>
+    <rect class="mark-bg" x="38" y="38" width="230" height="230" rx="6"/>
+    <rect class="line-thin" x="82" y="82" width="142" height="142" rx="2"/>
+    <path class="line-muted" d="M82 129H224M82 177H224M129 82V224M177 82V224"/>
+    <path class="line" d="M153 72V234M72 153H234"/>
+    <circle class="accent" cx="153" cy="153" r="17"/>
+    <rect class="soft-fill" x="93" y="93" width="25" height="25" rx="2"/>
+    <rect class="soft-fill" x="188" y="188" width="25" height="25" rx="2"/>
+    <text class="title" x="304" y="76">Roman city grid</text>
+    <text class="note" x="304" y="113">Cardo and decumanus as a centered knowledge map.</text>
+    <text class="note" x="304" y="139">Best for: orientation, order, civic intelligence.</text>
+    <text class="wordmark" x="304" y="233">TOPOS</text>
+  </g>
+
+  <g id="topographic-column" transform="translate(80 705)">
+    <rect class="card" width="690" height="455" rx="8"/>
+    <rect class="mark-bg" x="38" y="38" width="230" height="230" rx="6"/>
+    <path class="line" d="M92 88H214M104 118H202M104 230H202M92 260H214"/>
+    <path class="line-thin" d="M118 124V222M188 124V222"/>
+    <path class="line-soft" d="M153 125C119 136 116 166 142 178C170 191 185 208 153 222"/>
+    <path class="line-soft" d="M153 141C135 148 132 164 147 172C164 181 174 195 153 207"/>
+    <path class="line-soft" d="M153 158C146 162 145 168 151 172C158 177 162 185 153 191"/>
+    <circle class="accent" cx="153" cy="174" r="8"/>
+    <text class="title" x="304" y="76">Topographic column</text>
+    <text class="note" x="304" y="113">A classical column built from contour lines.</text>
+    <text class="note" x="304" y="139">Best for: place, depth, scholarly durability.</text>
+    <text class="wordmark" x="304" y="233">TOPOS</text>
+  </g>
+
+  <g id="roman-arch" transform="translate(830 705)">
+    <rect class="card" width="690" height="455" rx="8"/>
+    <rect class="mark-bg" x="38" y="38" width="230" height="230" rx="6"/>
+    <path class="line" d="M87 246V159C87 122 116 93 153 93C190 93 219 122 219 159V246"/>
+    <path class="line-thin" d="M116 246V161C116 141 133 124 153 124C173 124 190 141 190 161V246"/>
+    <path class="line" d="M75 246H231"/>
+    <path class="accent-stroke" d="M153 93V124"/>
+    <circle class="accent" cx="153" cy="170" r="10"/>
+    <text class="title" x="304" y="76">Roman arch</text>
+    <text class="note" x="304" y="113">An entryway and infrastructure symbol, reduced.</text>
+    <text class="note" x="304" y="139">Best for: portals, permanence, built systems.</text>
+    <text class="wordmark" x="304" y="233">TOPOS</text>
+  </g>
+
+  <g id="forum-plan" transform="translate(80 1200)">
+    <rect class="card" width="690" height="455" rx="8"/>
+    <rect class="mark-bg" x="38" y="38" width="230" height="230" rx="6"/>
+    <rect class="line-thin" x="73" y="73" width="160" height="160" rx="2"/>
+    <rect class="line-soft" x="109" y="109" width="88" height="88" rx="2"/>
+    <path class="line" d="M153 73V109M153 197V233M73 153H109M197 153H233"/>
+    <path class="line-muted" d="M91 91H127M179 91H215M91 215H127M179 215H215M91 91V127M215 91V127M91 179V215M215 179V215"/>
+    <circle class="accent" cx="153" cy="153" r="14"/>
+    <text class="title" x="304" y="76">Forum plan</text>
+    <text class="note" x="304" y="113">A civic square seen from above, with the argument at center.</text>
+    <text class="note" x="304" y="139">Best for: workspace, gathering, review.</text>
+    <text class="wordmark" x="304" y="233">TOPOS</text>
+  </g>
+
+  <g id="laurel-olive" transform="translate(830 1200)">
+    <rect class="card" width="690" height="455" rx="8"/>
+    <rect class="mark-bg" x="38" y="38" width="230" height="230" rx="6"/>
+    <path class="line-soft" d="M132 229C87 196 75 141 111 96"/>
+    <path class="line-soft" d="M174 229C219 196 231 141 195 96"/>
+    <path class="line-thin" d="M132 229L153 93L174 229"/>
+    <ellipse class="soft-fill" cx="112" cy="114" rx="9" ry="20" transform="rotate(-38 112 114)"/>
+    <ellipse class="soft-fill" cx="97" cy="143" rx="9" ry="20" transform="rotate(-55 97 143)"/>
+    <ellipse class="soft-fill" cx="99" cy="177" rx="9" ry="20" transform="rotate(-74 99 177)"/>
+    <ellipse class="soft-fill" cx="194" cy="114" rx="9" ry="20" transform="rotate(38 194 114)"/>
+    <ellipse class="soft-fill" cx="209" cy="143" rx="9" ry="20" transform="rotate(55 209 143)"/>
+    <ellipse class="soft-fill" cx="207" cy="177" rx="9" ry="20" transform="rotate(74 207 177)"/>
+    <circle class="accent" cx="153" cy="153" r="13"/>
+    <text class="title" x="304" y="76">Laurel or olive</text>
+    <text class="note" x="304" y="113">A victory/peace cue, restrained around a sharp center.</text>
+    <text class="note" x="304" y="139">Best for: authorship, earned clarity, tradition.</text>
+    <text class="wordmark" x="304" y="233">TOPOS</text>
+  </g>
+
+  <g id="mosaic-tesserae" transform="translate(80 1695)">
+    <rect class="card" width="690" height="455" rx="8"/>
+    <rect class="mark-bg" x="38" y="38" width="230" height="230" rx="6"/>
+    <g transform="translate(79 78)">
+      <rect class="tile" x="0" y="0" width="32" height="32" rx="3"/>
+      <rect class="tile-lit" x="40" y="0" width="32" height="32" rx="3"/>
+      <rect class="tile-lit" x="80" y="0" width="32" height="32" rx="3"/>
+      <rect class="tile-lit" x="120" y="0" width="32" height="32" rx="3"/>
+      <rect class="tile" x="160" y="0" width="32" height="32" rx="3"/>
+      <rect class="tile" x="0" y="40" width="32" height="32" rx="3"/>
+      <rect class="tile" x="40" y="40" width="32" height="32" rx="3"/>
+      <rect class="tile-lit" x="80" y="40" width="32" height="32" rx="3"/>
+      <rect class="tile" x="120" y="40" width="32" height="32" rx="3"/>
+      <rect class="tile-soft" x="160" y="40" width="32" height="32" rx="3"/>
+      <rect class="tile-soft" x="0" y="80" width="32" height="32" rx="3"/>
+      <rect class="tile" x="40" y="80" width="32" height="32" rx="3"/>
+      <rect class="tile-lit" x="80" y="80" width="32" height="32" rx="3"/>
+      <rect class="tile" x="120" y="80" width="32" height="32" rx="3"/>
+      <rect class="tile" x="160" y="80" width="32" height="32" rx="3"/>
+      <rect class="tile" x="0" y="120" width="32" height="32" rx="3"/>
+      <rect class="tile-soft" x="40" y="120" width="32" height="32" rx="3"/>
+      <rect class="tile-lit" x="80" y="120" width="32" height="32" rx="3"/>
+      <rect class="tile" x="120" y="120" width="32" height="32" rx="3"/>
+      <rect class="tile" x="160" y="120" width="32" height="32" rx="3"/>
+      <rect class="tile" x="0" y="160" width="32" height="32" rx="3"/>
+      <rect class="tile" x="40" y="160" width="32" height="32" rx="3"/>
+      <rect class="tile-lit" x="80" y="160" width="32" height="32" rx="3"/>
+      <rect class="tile-soft" x="120" y="160" width="32" height="32" rx="3"/>
+      <rect class="tile" x="160" y="160" width="32" height="32" rx="3"/>
+    </g>
+    <text class="title" x="304" y="76">Mosaic tesserae</text>
+    <text class="note" x="304" y="113">Small fragments assemble into a stable T/place mark.</text>
+    <text class="note" x="304" y="139">Best for: corpus, synthesis, local files becoming shape.</text>
+    <text class="wordmark" x="304" y="233">TOPOS</text>
+  </g>
+
+  <g id="gnomon-sundial" transform="translate(830 1695)">
+    <rect class="card" width="690" height="455" rx="8"/>
+    <rect class="mark-bg" x="38" y="38" width="230" height="230" rx="6"/>
+    <path class="line-thin" d="M73 214A80 80 0 0 1 233 214"/>
+    <path class="line-muted" d="M153 214V110M153 214L101 134M153 214L205 134M153 214L79 178M153 214L227 178"/>
+    <path class="accent" d="M153 111L180 214H153Z"/>
+    <path class="line" d="M73 214H233"/>
+    <circle class="accent" cx="153" cy="214" r="12"/>
+    <circle class="soft-fill" cx="153" cy="91" r="8"/>
+    <text class="title" x="304" y="76">Gnomon / sundial</text>
+    <text class="note" x="304" y="113">An ancient instrument for position, time, and orientation.</text>
+    <text class="note" x="304" y="139">Best for: precision, direction, disciplined inquiry.</text>
+    <text class="wordmark" x="304" y="233">TOPOS</text>
+  </g>
+</svg>

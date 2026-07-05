@@ -173,9 +173,9 @@ function lockedBeatsAssertion(coverage: BeatCoverage): EvalAssertion {
   const passed = coverage.total === 0 || coverage.missing.length === 0;
   return {
     id: "locked-beats",
-    label: "Locked beats represented",
+    label: "Beats represented",
     status: passed ? "pass" : "fail",
-    evidence: coverage.total ? `${coverage.covered}/${coverage.total} locked beats represented.` : "No locked beats available.",
+    evidence: coverage.total ? `${coverage.covered}/${coverage.total} beats represented.` : "No beats available.",
     repair: passed ? undefined : `Reintroduce missing beat: ${coverage.missing[0]}`
   };
 }
@@ -255,8 +255,8 @@ function buildCategories({
       score: necessity,
       maxScore: 20,
       summary: beatCoverage.total
-        ? `${beatCoverage.covered}/${beatCoverage.total} locked beats represented.`
-        : "No locked beats available to score."
+        ? `${beatCoverage.covered}/${beatCoverage.total} beats represented.`
+        : "No beats available to score."
     },
     {
       id: "proof",
@@ -366,7 +366,7 @@ function readableRubricLabel(name: string): string {
 function statusLabel(status: EvalRunStatus): string {
   switch (status) {
     case "blocked":
-      return "Blocked";
+      return "Not ready";
     case "needs-repair":
       return "Needs repair";
     case "ready":

@@ -1,4 +1,9 @@
-use std::{path::PathBuf, sync::Mutex};
+use std::{
+    env, fs,
+    path::{Path, PathBuf},
+    process::Command,
+    sync::Mutex,
+};
 
 use tauri::State;
 use tauri_plugin_dialog::DialogExt;
@@ -9,8 +14,11 @@ use crate::{
     paper_scaffold::create_paper_in_workspace,
     scanner::{canonical_workspace_root, scan_workspace_root},
     settings::save_settings,
-    types::{AppSettings, CommandError, WorkspaceInventory},
+    types::{AppSettings, CiceroProviderOutput, CommandError, WorkspaceInventory},
 };
+
+const CLAUDE_CODE_PROVIDER: &str = "claude-code";
+const MAX_CICERO_PROMPT_CHARS: usize = 80_000;
 
 #[tauri::command]
 pub async fn choose_workspace(
@@ -242,6 +250,176 @@ pub async fn save_agent_settings(
 }
 
 #[tauri::command]
+pub async fn run_cicero_provider(
+    provider: String,
+    model: String,
+    prompt: String,
+    state: State<'_, Mutex<AppSettings>>,
+) -> Result<CiceroProviderOutput, CommandError> {
+    if provider.trim().to_lowercase() != CLAUDE_CODE_PROVIDER {
+        return Err(CommandError::new(
+            "CiceroProviderUnsupported",
+            "Only the claude-code provider can run without direct API credits.",
+        ));
+    }
+
+    let trimmed_prompt = prompt.trim();
+    if trimmed_prompt.is_empty() {
+        return Err(CommandError::new(
+            "CiceroPromptMissing",
+            "Cicero needs a prompt before Claude Code can run.",
+        ));
+    }
+
+    let workspace = {
+        let settings = state.lock().map_err(|_| {
+            CommandError::new("WorkspaceAccessDenied", "Could not lock app settings.")
+        })?;
+        settings.workspace_path.clone()
+    };
+    let working_directory = workspace.as_deref().map(PathBuf::from);
+    let prompt = truncate_chars(trimmed_prompt, MAX_CICERO_PROMPT_CHARS);
+    let model = non_empty(model).unwrap_or_else(|| "sonnet".to_string());
+
+    let mut not_found = Vec::new();
+    let mut last_failure: Option<String> = None;
+
+    for executable in claude_code_candidates() {
+        let mut command = Command::new(&executable);
+        command
+            .arg("-p")
+            .arg("--output-format")
+            .arg("text")
+            .arg("--model")
+            .arg(&model)
+            .arg("--max-turns")
+            .arg("1")
+            .arg("--no-session-persistence")
+            .arg("--disallowedTools")
+            .arg("*")
+            .arg(&prompt)
+            .env_remove("ANTHROPIC_API_KEY")
+            .env_remove("ANTHROPIC_AUTH_TOKEN")
+            .env_remove("ANTHROPIC_BASE_URL")
+            .env_remove("CLAUDE_CODE_USE_BEDROCK")
+            .env_remove("CLAUDE_CODE_USE_VERTEX")
+            .env_remove("CLAUDE_CODE_USE_FOUNDRY");
+
+        if let Some(directory) = working_directory.as_deref() {
+            command.current_dir(directory);
+        }
+
+        let output = match command.output() {
+            Ok(output) => output,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                not_found.push(display_path(&executable));
+                continue;
+            }
+            Err(error) => {
+                last_failure = Some(format!("{}: {error}", display_path(&executable)));
+                continue;
+            }
+        };
+
+        if output.status.success() {
+            let text = String::from_utf8_lossy(&output.stdout).trim().to_string();
+            if text.is_empty() {
+                return Err(CommandError::new(
+                    "CiceroProviderEmpty",
+                    "Claude Code returned an empty response.",
+                ));
+            }
+            return Ok(CiceroProviderOutput { text });
+        }
+
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
+        last_failure = Some(if stderr.is_empty() { stdout } else { stderr });
+    }
+
+    if not_found.len() == claude_code_candidates().len() {
+        return Err(CommandError::new(
+            "ClaudeCodeNotFound",
+            "Could not find the Claude Code CLI. Install it, run `claude` once in Terminal, and log in with your Claude Pro or Max account.",
+        ));
+    }
+
+    Err(CommandError::new(
+        "ClaudeCodeFailed",
+        last_failure
+            .unwrap_or_else(|| "Claude Code failed before returning a response.".to_string()),
+    ))
+}
+
+#[tauri::command]
+pub async fn import_documents(
+    thesis_folder: String,
+    app: tauri::AppHandle,
+    state: State<'_, Mutex<AppSettings>>,
+) -> Result<WorkspaceInventory, CommandError> {
+    let workspace = {
+        let settings = state.lock().map_err(|_| {
+            CommandError::new("WorkspaceAccessDenied", "Could not lock app settings.")
+        })?;
+        settings.workspace_path.clone()
+    };
+
+    let Some(workspace) = workspace else {
+        return Err(CommandError::new(
+            "WorkspaceAccessDenied",
+            "No workspace has been selected.",
+        ));
+    };
+
+    let Some(files) = app
+        .dialog()
+        .file()
+        .add_filter("Markdown and text", &["md", "markdown", "txt"])
+        .blocking_pick_files()
+    else {
+        return Err(CommandError::new(
+            "DocumentImportCanceled",
+            "Document import was canceled.",
+        ));
+    };
+
+    let root = canonical_workspace_root(&PathBuf::from(workspace))?;
+    let thesis_dir = root.join(&thesis_folder);
+    let canonical_thesis = fs::canonicalize(&thesis_dir).map_err(|error| {
+        CommandError::new(
+            "DocumentImportFailed",
+            format!("Could not access thesis folder: {error}"),
+        )
+    })?;
+    if !canonical_thesis.starts_with(&root) {
+        return Err(CommandError::new(
+            "DocumentImportFailed",
+            "Thesis folder is outside the selected workspace.",
+        ));
+    }
+
+    let target_dir = canonical_thesis.join("capture_sources");
+    fs::create_dir_all(&target_dir).map_err(|error| {
+        CommandError::new(
+            "DocumentImportFailed",
+            format!("Could not create capture_sources folder: {error}"),
+        )
+    })?;
+
+    for file in files {
+        let source = file.into_path().map_err(|_| {
+            CommandError::new(
+                "DocumentImportFailed",
+                "Selected document could not be converted to a local filesystem path.",
+            )
+        })?;
+        import_one_document(&source, &target_dir)?;
+    }
+
+    scan_workspace_root(&root)
+}
+
+#[tauri::command]
 pub async fn clear_workspace(
     state: State<'_, Mutex<AppSettings>>,
 ) -> Result<AppSettings, CommandError> {
@@ -267,4 +445,112 @@ fn non_empty(value: String) -> Option<String> {
     } else {
         Some(trimmed.to_string())
     }
+}
+
+fn claude_code_candidates() -> Vec<PathBuf> {
+    let mut candidates = vec![
+        PathBuf::from("claude"),
+        PathBuf::from("/opt/homebrew/bin/claude"),
+        PathBuf::from("/usr/local/bin/claude"),
+    ];
+
+    if let Some(home) = env::var_os("HOME") {
+        let home = PathBuf::from(home);
+        candidates.push(home.join(".local/bin/claude"));
+        candidates.push(home.join(".claude/local/claude"));
+    }
+
+    candidates
+}
+
+fn display_path(path: &Path) -> String {
+    path.to_string_lossy().to_string()
+}
+
+fn truncate_chars(value: &str, max_chars: usize) -> String {
+    value.chars().take(max_chars).collect()
+}
+
+fn import_one_document(source: &Path, target_dir: &Path) -> Result<(), CommandError> {
+    let extension = source
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .unwrap_or("")
+        .to_lowercase();
+    if !matches!(extension.as_str(), "md" | "markdown" | "txt") {
+        return Err(CommandError::new(
+            "DocumentImportUnsupported",
+            "Only Markdown and plain text documents can be imported into Capture.",
+        ));
+    }
+
+    let stem = source
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .map(sanitize_file_stem)
+        .filter(|stem| !stem.is_empty())
+        .unwrap_or_else(|| "capture-source".to_string());
+    let target = next_available_path(target_dir, &stem, "md");
+
+    if extension == "txt" {
+        let text = fs::read_to_string(source).map_err(|error| {
+            CommandError::new(
+                "DocumentImportFailed",
+                format!("Could not read text document: {error}"),
+            )
+        })?;
+        let title = stem.replace('-', " ");
+        fs::write(&target, format!("# {title}\n\n{text}")).map_err(|error| {
+            CommandError::new(
+                "DocumentImportFailed",
+                format!("Could not write imported document: {error}"),
+            )
+        })?;
+        return Ok(());
+    }
+
+    fs::copy(source, &target).map_err(|error| {
+        CommandError::new(
+            "DocumentImportFailed",
+            format!("Could not copy document into capture_sources: {error}"),
+        )
+    })?;
+    Ok(())
+}
+
+fn sanitize_file_stem(input: &str) -> String {
+    let mut output = String::new();
+    let mut last_was_dash = false;
+
+    for character in input.chars() {
+        let next = if character.is_ascii_alphanumeric() {
+            last_was_dash = false;
+            Some(character.to_ascii_lowercase())
+        } else if character == '-' || character == '_' || character.is_whitespace() {
+            if last_was_dash {
+                None
+            } else {
+                last_was_dash = true;
+                Some('-')
+            }
+        } else {
+            None
+        };
+
+        if let Some(character) = next {
+            output.push(character);
+        }
+    }
+
+    output.trim_matches('-').to_string()
+}
+
+fn next_available_path(target_dir: &Path, stem: &str, extension: &str) -> PathBuf {
+    let mut candidate = target_dir.join(format!("{stem}.{extension}"));
+    let mut suffix = 2;
+    while candidate.exists() {
+        candidate = target_dir.join(format!("{stem}-{suffix}.{extension}"));
+        suffix += 1;
+    }
+    candidate
 }

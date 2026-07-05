@@ -1,4 +1,4 @@
-import { STAGE_LABELS, type StageArtifact, type StageKey, type Thesis } from "./topos";
+import { STAGE_LABELS, hasAuthoredContent, type StageArtifact, type StageKey, type Thesis } from "./topos";
 
 export interface CiceroStageDefinition {
   stage: StageKey;
@@ -76,15 +76,15 @@ const STAGE_DEFINITIONS: Record<StageKey, CiceroStageDefinition> = {
   beats: {
     stage: "beats",
     stageLabel: STAGE_LABELS.beats,
-    mission: "Convert the spine into locked beats that later drafting must preserve.",
+    mission: "Convert the spine into necessary beats that later drafting must preserve.",
     requiredStages: ["premise", "spine", "proof", "beats"],
     promptFocus: ["Sequence the argument", "Keep each beat necessary", "Expose missing transitions"],
-    wrapperHook: "Luce beat-lock wrapper"
+    wrapperHook: "Luce beat wrapper"
   },
   research: {
     stage: "research",
     stageLabel: STAGE_LABELS.research,
-    mission: "Use the locked beats to request additional research and red-team the argument with sourced outputs.",
+    mission: "Use the drafted beats to request additional research and red-team the argument with sourced outputs.",
     requiredStages: ["premise", "spine", "proof", "beats", "research"],
     promptFocus: ["Research against each beat", "Red-team the strongest objections", "Ensure sourcing survives into drafting"],
     wrapperHook: "Topos research prompt helper"
@@ -92,7 +92,7 @@ const STAGE_DEFINITIONS: Record<StageKey, CiceroStageDefinition> = {
   draft: {
     stage: "draft",
     stageLabel: STAGE_LABELS.draft,
-    mission: "Draft in Zack's voice from the locked beats and proof without inventing missing context.",
+    mission: "Draft in Zack's voice from the beats and proof without inventing missing context.",
     requiredStages: ["premise", "spine", "proof", "beats", "research", "draft"],
     promptFocus: ["Preserve the spine", "Use proof only where it earns its place", "Avoid generic AI cadence"],
     wrapperHook: "Luce drafting wrapper"
@@ -110,7 +110,7 @@ const STAGE_DEFINITIONS: Record<StageKey, CiceroStageDefinition> = {
     stageLabel: STAGE_LABELS["signed-off"],
     mission: "Protect the final argument and summarize what future work must preserve.",
     requiredStages: ["draft", "eval", "signed-off"],
-    promptFocus: ["Record what is locked", "Name remaining caveats", "Protect the final voice"],
+    promptFocus: ["Record what has landed", "Name remaining caveats", "Protect the final voice"],
     wrapperHook: "Topos sign-off helper"
   }
 };
@@ -120,11 +120,11 @@ const INPUT_REASONS: Record<StageKey, string> = {
   premise: "The premise paragraph and thesis line Cicero must preserve.",
   spine: "The argument spine that later stages should not drift from.",
   proof: "The proof plan and evidence Cicero can cite without inventing support.",
-  beats: "The locked sequence that later stages should not drift from.",
+  beats: "The beat sequence that later stages should not drift from.",
   research: "The sourced research and red-team material that pressure-tests the beats.",
   draft: "The prose under active revision or evaluation.",
   eval: "The rubric result and repair list.",
-  "signed-off": "The final locked artifact."
+  "signed-off": "The final signed-off artifact."
 };
 
 export function getCiceroStageDefinition(stage: StageKey): CiceroStageDefinition {
@@ -171,7 +171,9 @@ function buildContextInput(
   stage: StageKey,
   flags: { required: boolean; active: boolean }
 ): CiceroContextInput {
-  const present = Boolean(artifact?.exists);
+  // A file that exists but holds no authored prose (empty scaffold, heading-only
+  // stub) must not count as context, or Cicero counsels against a phantom input.
+  const present = Boolean(artifact?.exists) && (artifact?.content === undefined || hasAuthoredContent(artifact.content));
   return {
     stage,
     label: STAGE_LABELS[stage],
@@ -181,7 +183,7 @@ function buildContextInput(
     reason: INPUT_REASONS[stage],
     relativePath: artifact?.relativePath,
     title: artifact?.title,
-    excerpt: artifact?.exists && artifact.content ? compactExcerpt(artifact.content) : undefined
+    excerpt: present && artifact?.content ? compactExcerpt(artifact.content) : undefined
   };
 }
 
@@ -206,13 +208,13 @@ function buildNextMoves(definition: CiceroStageDefinition, missingInputs: Cicero
     case "beats":
       return ["Turn the spine into necessary beats and mark any weak transition."];
     case "research":
-      return ["Red-team the locked beats and capture sourced additions or objections."];
+      return ["Red-team the beats and capture sourced additions or objections."];
     case "draft":
-      return ["Draft the next passage from the spine, locked beats, proof, and research without changing the argument."];
+      return ["Draft the next passage from the spine, beats, proof, and research without changing the argument."];
     case "eval":
       return ["Run the rubric against the draft and return the highest-leverage repair list."];
     case "signed-off":
-      return ["Record what is locked and what future edits must not disturb."];
+      return ["Record what has landed and what future edits must not disturb."];
   }
 }
 

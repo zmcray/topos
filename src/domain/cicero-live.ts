@@ -55,10 +55,22 @@ export interface CiceroChatTurn {
   proposals: CiceroActionProposal[];
 }
 
+export const CICERO_CLAUDE_CODE_PROVIDER = "claude-code";
+export const CICERO_CLAUDE_CODE_DEFAULT_MODEL = "sonnet";
+
 export function buildCiceroProviderState(settings: CiceroLocalSettings): CiceroProviderState {
   const provider = settings.ciceroProvider?.trim();
   const apiKey = settings.ciceroApiKey?.trim();
-  const model = settings.ciceroModel?.trim() || "gpt-4.1-mini";
+  const model = settings.ciceroModel?.trim() || (isClaudeCodeProvider(provider) ? CICERO_CLAUDE_CODE_DEFAULT_MODEL : "gpt-4.1-mini");
+
+  if (isClaudeCodeProvider(provider)) {
+    return {
+      status: "configured",
+      provider,
+      model,
+      message: "Claude Code ready for local Cicero. Uses your logged-in Claude Code plan, not a stored API key."
+    };
+  }
 
   if (!provider || !apiKey) {
     return {
@@ -75,6 +87,10 @@ export function buildCiceroProviderState(settings: CiceroLocalSettings): CiceroP
     model,
     message: `${readableProvider(provider)} ready for local Cicero.`
   };
+}
+
+export function isClaudeCodeProvider(provider: string | undefined): provider is string {
+  return provider?.trim().toLowerCase() === CICERO_CLAUDE_CODE_PROVIDER;
 }
 
 export function buildCiceroChatTurn(input: CiceroTurnInput): CiceroChatTurn {
@@ -98,6 +114,54 @@ export function buildCiceroChatTurn(input: CiceroTurnInput): CiceroChatTurn {
     ].join("\n"),
     proposals: buildStructuredActionProposals(input)
   };
+}
+
+export function buildCiceroProviderPrompt(input: CiceroTurnInput): string {
+  const selected = selectBlock(input.workspace, input.selectedBlockId);
+  const completeness = input.workspace.spine.completeness;
+  const contextInputs = input.context.contextInputs
+    .map((contextInput) =>
+      [
+        `- ${contextInput.label} (${contextInput.stage})`,
+        `  Present: ${contextInput.present ? "yes" : "no"}`,
+        contextInput.relativePath ? `  Path: ${contextInput.relativePath}` : undefined,
+        contextInput.excerpt ? `  Excerpt: ${contextInput.excerpt}` : undefined
+      ]
+        .filter(Boolean)
+        .join("\n")
+    )
+    .join("\n");
+  const blocks = input.workspace.blocks
+    .slice(0, 12)
+    .map((block) => `- [${block.stage} / ${ARGUMENT_ROLE_LABELS[block.argumentRole]}] ${block.content}`)
+    .join("\n");
+
+  return [
+    "You are Cicero inside Topos, a local writing workspace for thesis-driven essays.",
+    "Work only from the provided local context. Do not invent sources, facts, or completed artifacts.",
+    "Give a concise stage-counsel response. If a concrete block change is useful, describe it plainly; Topos will handle reviewed persistence separately.",
+    "",
+    `Thesis: ${input.thesis.title}`,
+    `Active stage: ${input.context.stageLabel}`,
+    `Mission: ${input.context.mission}`,
+    `Context signal: ${input.context.contextSignal}`,
+    `Next missing spine slot: ${completeness.nextMissingSlot ? SPINE_SLOT_LABELS[completeness.nextMissingSlot] : "none"}`,
+    selected
+      ? `Selected block: ${ARGUMENT_ROLE_LABELS[selected.argumentRole]} in ${selected.stage} - ${selected.content}`
+      : "Selected block: none",
+    "",
+    "Stage inputs:",
+    contextInputs || "- No stage inputs available.",
+    "",
+    "Derived blocks:",
+    blocks || "- No derived blocks available.",
+    "",
+    "Few-shot corpus:",
+    input.corpusFewShots?.available ? input.corpusFewShots.promptBullets.join("\n") : "- No approved examples available yet.",
+    "",
+    "User prompt:",
+    input.message.trim() || "No prompt supplied."
+  ].join("\n");
 }
 
 function corpusLine(corpusFewShots: CorpusFewShotContext | undefined): string {

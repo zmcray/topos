@@ -72,7 +72,9 @@ pub fn scan_workspace_root_with_limits(
     Ok(WorkspaceInventory {
         workspace_path: Some(root.to_string_lossy().to_string()),
         summary: ScanSummary {
-            workspace_name: root.file_name().map(|name| name.to_string_lossy().to_string()),
+            workspace_name: root
+                .file_name()
+                .map(|name| name.to_string_lossy().to_string()),
             workspace_path: Some(root.to_string_lossy().to_string()),
             files_read: state.files.len(),
             skipped_files: state.skipped_files,
@@ -105,7 +107,11 @@ fn visit_dir(root: &Path, dir: &Path, depth: usize, limits: ScanLimits, state: &
 
     for entry in entries.flatten() {
         if state.files.len() >= limits.max_markdown_files {
-            report_budget(state, "Markdown file count budget exceeded.", path_for(root, &entry.path()));
+            report_budget(
+                state,
+                "Markdown file count budget exceeded.",
+                path_for(root, &entry.path()),
+            );
             break;
         }
 
@@ -254,11 +260,9 @@ fn report_budget(state: &mut ScanState, message: &str, path: Option<String>) {
 
     state.budget_reported = true;
     state.skipped_files += 1;
-    state.diagnostics.push(ScanDiagnostic::warning(
-        "ScanBudgetExceeded",
-        message,
-        path,
-    ));
+    state
+        .diagnostics
+        .push(ScanDiagnostic::warning("ScanBudgetExceeded", message, path));
 }
 
 fn is_markdown(path: &Path) -> bool {
@@ -271,14 +275,24 @@ fn is_markdown(path: &Path) -> bool {
 }
 
 fn should_ignore_dir(path: &Path) -> bool {
-    let Some(name) = path.file_name().map(|name| name.to_string_lossy().to_lowercase()) else {
+    let Some(name) = path
+        .file_name()
+        .map(|name| name.to_string_lossy().to_lowercase())
+    else {
         return false;
     };
 
     name.starts_with('.')
         || matches!(
             name.as_str(),
-            "node_modules" | ".next" | "dist" | "build" | "target" | "_corpus" | "paper_template" | "templates"
+            "node_modules"
+                | ".next"
+                | "dist"
+                | "build"
+                | "target"
+                | "_corpus"
+                | "paper_template"
+                | "templates"
         )
 }
 
@@ -300,7 +314,11 @@ mod tests {
         fs::create_dir_all(temp.path().join("thesis")).expect("mkdir");
         fs::create_dir_all(temp.path().join("node_modules")).expect("mkdir");
         fs::write(temp.path().join("thesis").join("spine.md"), "# Spine").expect("write");
-        fs::write(temp.path().join("node_modules").join("ignored.md"), "# Ignored").expect("write");
+        fs::write(
+            temp.path().join("node_modules").join("ignored.md"),
+            "# Ignored",
+        )
+        .expect("write");
 
         let inventory = scan_workspace_root(temp.path()).expect("scan");
 
@@ -323,7 +341,11 @@ mod tests {
         )
         .expect("scan");
 
-        let codes: Vec<_> = inventory.diagnostics.iter().map(|diagnostic| diagnostic.code.as_str()).collect();
+        let codes: Vec<_> = inventory
+            .diagnostics
+            .iter()
+            .map(|diagnostic| diagnostic.code.as_str())
+            .collect();
         assert!(codes.contains(&"InvalidMarkdownEncoding"));
         assert!(codes.contains(&"MarkdownFileTooLarge"));
     }
