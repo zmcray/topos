@@ -859,6 +859,30 @@ summary:focus-visible,
   white-space: nowrap;
 }
 
+.stage-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 6px 9px;
+  border: 1px solid var(--warning);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  color: var(--soft-text);
+  font-size: 0.8rem;
+}
+
+.stage-notice button {
+  margin-left: auto;
+  padding: 2px 8px;
+  border: 1px solid var(--soft-line);
+  border-radius: var(--radius-md);
+  background: var(--field);
+  color: var(--muted-text);
+  font-size: 0.72rem;
+  cursor: pointer;
+}
+
 .pipeline-track {
   display: grid;
   grid-template-columns: repeat(9, minmax(86px, 1fr));

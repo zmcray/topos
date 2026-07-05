@@ -97,6 +97,7 @@ export function App({ commands = tauriCommands }: AppProps) {
   const [selectedThesisId, setSelectedThesisId] = useState<string>();
   const [selectedStage, setSelectedStage] = useState<StageKey>("capture");
   const [railStageFilter, setRailStageFilter] = useState<StageKey | "all">("all");
+  const [stageNotice, setStageNotice] = useState<{ requested: StageKey; fallback: StageKey }>();
   const [isRailCollapsed, setIsRailCollapsed] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<AppError>();
@@ -230,6 +231,7 @@ export function App({ commands = tauriCommands }: AppProps) {
   useEffect(() => {
     if (!selectedThesis) return;
     if (!selectedThesis.stageArtifacts.some((artifact) => artifact.stage === selectedStage)) {
+      setStageNotice({ requested: selectedStage, fallback: selectedThesis.currentStage });
       setSelectedStage(selectedThesis.currentStage);
     }
   }, [selectedStage, selectedThesis]);
@@ -339,6 +341,7 @@ export function App({ commands = tauriCommands }: AppProps) {
 
   async function selectThesis(thesis: Thesis) {
     setActiveScreen("workspace");
+    setStageNotice(undefined);
     setSelectedThesisId(thesis.id);
     setSelectedStage(thesis.currentStage);
     setAppState(await commands.saveSelection(thesis.id, thesis.currentStage));
@@ -356,6 +359,7 @@ export function App({ commands = tauriCommands }: AppProps) {
   }
 
   async function selectStage(stage: StageKey) {
+    setStageNotice(undefined);
     setSelectedStage(stage);
     if (selectedThesis) {
       setAppState(await commands.saveSelection(selectedThesis.id, stage));
@@ -858,6 +862,15 @@ export function App({ commands = tauriCommands }: AppProps) {
           <section className="selected-workspace">
             <SelectedThesisMasthead thesis={selectedThesis} selectedStage={selectedStage} />
             <StagePipeline thesis={selectedThesis} selectedStage={selectedStage} onSelect={(stage) => void selectStage(stage)} />
+            {stageNotice ? (
+              <p className="stage-notice" role="status">
+                {STAGE_LABELS[stageNotice.requested]} is not available for this thesis yet — showing{" "}
+                {STAGE_LABELS[stageNotice.fallback]}, its current stage.
+                <button type="button" onClick={() => setStageNotice(undefined)}>
+                  Dismiss
+                </button>
+              </p>
+            ) : null}
 
             <section className="stage-workspace focus-mode">
               <div className="primary-stage">
