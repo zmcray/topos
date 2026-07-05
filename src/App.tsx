@@ -438,6 +438,20 @@ export function App({ commands = tauriCommands }: AppProps) {
     }
   }
 
+  async function markStageReviewed(stage: StageKey) {
+    if (!selectedThesis) return;
+    const artifact = selectedThesis.stageArtifacts.find((candidate) => candidate.stage === stage);
+    if (!artifact?.exists || !artifact.relativePath || artifact.content === undefined) return;
+    try {
+      // Re-saving unchanged content bumps the file's mtime past its upstream
+      // stages, which is exactly what "reviewed after the upstream change" means
+      // in the timestamp-derived review model.
+      setInventory(await commands.saveStageArtifact(selectedThesis.folder, artifact.relativePath, artifact.modifiedAt, artifact.content));
+    } catch (caught) {
+      setError(normalizeError(caught));
+    }
+  }
+
   async function saveDraft() {
     if (!selectedThesis || !draftCanvasState?.writable || draftSaveStatus === "saving") return;
 
@@ -860,7 +874,11 @@ export function App({ commands = tauriCommands }: AppProps) {
           />
         ) : selectedThesis ? (
           <section className="selected-workspace">
-            <SelectedThesisMasthead thesis={selectedThesis} selectedStage={selectedStage} />
+            <SelectedThesisMasthead
+              thesis={selectedThesis}
+              selectedStage={selectedStage}
+              onMarkReviewed={(stage) => void markStageReviewed(stage)}
+            />
             <StagePipeline thesis={selectedThesis} selectedStage={selectedStage} onSelect={(stage) => void selectStage(stage)} />
             {stageNotice ? (
               <p className="stage-notice" role="status">
@@ -982,10 +1000,23 @@ function StageFilter({
   );
 }
 
-function SelectedThesisMasthead({ thesis, selectedStage }: { thesis: Thesis; selectedStage: StageKey }) {
+function SelectedThesisMasthead({
+  thesis,
+  selectedStage,
+  onMarkReviewed
+}: {
+  thesis: Thesis;
+  selectedStage: StageKey;
+  onMarkReviewed(stage: StageKey): void;
+}) {
   const activeStage = thesis.stageArtifacts.find((artifact) => artifact.stage === selectedStage);
   const landedCount = thesis.completedStages.length;
   const reviewSummary = activeStage ? formatMastheadReview(activeStage) : undefined;
+  const rippleTargets = thesis.stageArtifacts.filter(
+    (artifact) =>
+      artifact.review.status === "needs-review" &&
+      artifact.review.reasons.some((reason) => reason.upstreamStage === selectedStage)
+  );
 
   return (
     <header className="thesis-masthead">
@@ -1004,8 +1035,21 @@ function SelectedThesisMasthead({ thesis, selectedStage }: { thesis: Thesis; sel
         </div>
         <div className={activeStage?.review.status === "needs-review" ? "needs-review" : undefined}>
           <dt>Review</dt>
-          <dd>{reviewSummary}</dd>
+          <dd>
+            {reviewSummary}
+            {activeStage?.review.status === "needs-review" ? (
+              <button type="button" className="mark-reviewed" onClick={() => onMarkReviewed(selectedStage)}>
+                Mark reviewed
+              </button>
+            ) : null}
+          </dd>
         </div>
+        {rippleTargets.length ? (
+          <div className="needs-review">
+            <dt>Ripples to</dt>
+            <dd>{rippleTargets.map((artifact) => artifact.label).join(", ")}</dd>
+          </div>
+        ) : null}
         <div>
           <dt>Progress</dt>
           <dd>{landedCount}/{STAGES.length} landed</dd>

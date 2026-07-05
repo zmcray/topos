@@ -223,6 +223,33 @@ describe("App", () => {
     );
   });
 
+  it("resolves a needs-review stage by re-saving it unchanged through Mark reviewed", async () => {
+    const beatsContent = "# Beats\n\n- AI compresses handoff latency";
+    const staleInventory = inventoryWithFiles([
+      file("operator/premise.md", "# Premise\n\n## Thesis Sentence\n\nOperators win when AI compresses handoff latency.", 10),
+      file("operator/spine.md", "# Spine\n\n- AI compresses handoff latency", 50),
+      file("operator/beats.md", beatsContent, 20)
+    ]);
+    const fakeCommands = commands({
+      loadAppState: vi.fn().mockResolvedValue({
+        workspacePath: "/tmp/topos",
+        lastThesisId: "operator",
+        lastStage: "beats"
+      }),
+      scanWorkspace: vi.fn().mockResolvedValue(staleInventory),
+      saveStageArtifact: vi.fn().mockResolvedValue(staleInventory)
+    });
+
+    render(<App commands={fakeCommands} />);
+
+    const markReviewed = await screen.findByRole("button", { name: "Mark reviewed" });
+    fireEvent.click(markReviewed);
+
+    await waitFor(() =>
+      expect(fakeCommands.saveStageArtifact).toHaveBeenCalledWith("operator", "operator/beats.md", 20, beatsContent)
+    );
+  });
+
   it("keeps focused stage workspaces free of corpus side panels", async () => {
     const fakeCommands = commands({
       loadAppState: vi.fn().mockResolvedValue({

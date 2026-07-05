@@ -803,6 +803,18 @@ summary:focus-visible,
   background: var(--field);
 }
 
+.masthead-meta button.mark-reviewed {
+  display: block;
+  margin-top: 3px;
+  padding: 2px 8px;
+  border: 1px solid var(--warning);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--warning);
+  font-size: 0.7rem;
+  cursor: pointer;
+}
+
 .masthead-meta div.needs-review {
   background: rgba(208, 160, 54, 0.1);
 }
