@@ -1022,6 +1022,22 @@ export function App({ commands = tauriCommands }: AppProps) {
                 ) : null}
               </div>
             </section>
+            {blockSaveError ? (
+              <div className="inline-error block-save-error">
+                <AlertTriangle size={16} />
+                <span>
+                  <strong>{blockSaveError.code}</strong>{" "}
+                  {blockSaveError.code === "DraftWriteConflict"
+                    ? "This stage changed on disk since it was loaded — likely an external edit. Reload the workspace to pick up the latest files, then reapply your change."
+                    : blockSaveError.message}
+                </span>
+                {blockSaveError.code === "DraftWriteConflict" ? (
+                  <button type="button" onClick={() => void refreshWorkspace()} disabled={isLoading}>
+                    Reload workspace
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
             {proposalUndo ? (
               <p className="stage-notice" role="status">
                 Accepted "{proposalUndo.title}".

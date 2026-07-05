@@ -1445,6 +1445,21 @@ summary:focus-visible,
   line-height: 1.42;
 }
 
+.block-save-error {
+  max-width: 980px;
+}
+
+.block-save-error button {
+  margin-left: auto;
+  padding: 3px 10px;
+  border: 1px solid var(--error, #c86f60);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--error, #c86f60);
+  font-size: 0.76rem;
+  cursor: pointer;
+}
+
 .voice-learning {
   display: grid;
   gap: 10px;

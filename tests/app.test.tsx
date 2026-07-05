@@ -223,6 +223,34 @@ describe("App", () => {
     );
   });
 
+  it("surfaces block write conflicts with a reload path when files changed on disk", async () => {
+    const fakeCommands = commands({
+      loadAppState: vi.fn().mockResolvedValue({
+        workspacePath: "/tmp/topos",
+        lastThesisId: "operator",
+        lastStage: "spine"
+      }),
+      scanWorkspace: vi.fn().mockResolvedValue(
+        inventoryWithFiles([
+          file("operator/premise.md", "# Premise\n\n## Thesis Sentence\n\nOperators win.", 40),
+          file("operator/spine.md", "# Spine\n\nBecause chain.", 41)
+        ])
+      ),
+      saveStageArtifact: vi
+        .fn()
+        .mockRejectedValue({ code: "DraftWriteConflict", message: "The file changed on disk." })
+    });
+
+    render(<App commands={fakeCommands} />);
+
+    const spine = await screen.findByRole("region", { name: "Spine workspace" });
+    fireEvent.change(within(spine).getByLabelText("Spine note"), { target: { value: "New spine point." } });
+    fireEvent.click(within(spine).getByRole("button", { name: "Save spine" }));
+
+    expect(await screen.findByText(/changed on disk since it was loaded/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Reload workspace" })).toBeInTheDocument();
+  });
+
   it("applies learned voice suggestions to voice-rules.md from the draft stage", async () => {
     const decisionsLog =
       "# Decisions\n\n## 2026-06-23T10:00:00Z - Draft\n\n- Decision: Accepted draft edit.\n- Why: Weakener removed.\n- Original: really very important\n- Replacement: important\n";
