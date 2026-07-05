@@ -182,6 +182,29 @@ describe("parseWorkspaceInventory", () => {
     expect(artifact?.relativePath).toBe("workspace-thesis/draft.md");
   });
 
+  it("honors an explicit stage frontmatter declaration over filename inference", () => {
+    const parsed = parseWorkspaceInventory(
+      baseInventory([
+        file("operator/notes-on-structure.md", "---\nstage: spine\n---\n\n# Structure\n\nBecause chain lives here."),
+        file("operator/spine.md", "---\nstage: draft\n---\n\n# Prose\n\nThis file is actually draft prose.")
+      ])
+    );
+
+    const spine = parsed.theses[0].stageArtifacts.find((candidate) => candidate.stage === "spine");
+    const draft = parsed.theses[0].stageArtifacts.find((candidate) => candidate.stage === "draft");
+    expect(spine?.relativePath).toBe("operator/notes-on-structure.md");
+    expect(draft?.relativePath).toBe("operator/spine.md");
+  });
+
+  it("ignores invalid stage frontmatter values", () => {
+    const parsed = parseWorkspaceInventory(
+      baseInventory([file("operator/draft.md", "---\nstage: not-a-stage\n---\n\n# Draft\n\nBody.")])
+    );
+
+    const draft = parsed.theses[0].stageArtifacts.find((candidate) => candidate.stage === "draft");
+    expect(draft?.relativePath).toBe("operator/draft.md");
+  });
+
   it("keeps workspace context rule files out of the thesis board", () => {
     const parsed = parseWorkspaceInventory(
       baseInventory([
