@@ -893,6 +893,21 @@ describe("App", () => {
       expect.stringContaining("[Capture / context"),
       expect.stringContaining("[Capture / evidence")
     );
+
+    const undoButton = await screen.findByRole("button", { name: "Undo" });
+    fireEvent.click(undoButton);
+
+    await waitFor(() =>
+      expect(fakeCommands.appendDecision).toHaveBeenCalledWith(
+        "workspace-thesis",
+        "blocks",
+        expect.stringContaining("Undid Cicero proposal"),
+        expect.any(String),
+        undefined,
+        undefined
+      )
+    );
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Undo" })).not.toBeInTheDocument());
   });
 
   it("uses Claude Code provider without requiring an API key", async () => {

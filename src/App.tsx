@@ -195,6 +195,7 @@ export function App({ commands = tauriCommands }: AppProps) {
   );
   const [voiceLearningStatus, setVoiceLearningStatus] = useState<"idle" | "saving" | "saved">("idle");
   const [voiceLearningError, setVoiceLearningError] = useState<AppError>();
+  const [proposalUndo, setProposalUndo] = useState<{ blocks: StageBlock[]; title: string }>();
 
   useEffect(() => {
     let cancelled = false;
@@ -268,6 +269,10 @@ export function App({ commands = tauriCommands }: AppProps) {
     setBlockSaveError(undefined);
     setCiceroProposals([]);
   }, [derivedBlockWorkspace?.thesisId, inventory.summary.scannedAt, inventory.files.length]);
+
+  useEffect(() => {
+    setProposalUndo(undefined);
+  }, [derivedBlockWorkspace?.thesisId]);
 
   useEffect(() => {
     setCaptureSaveStatus("idle");
@@ -798,15 +803,31 @@ export function App({ commands = tauriCommands }: AppProps) {
   }
 
   async function acceptCiceroProposal(proposal: CiceroActionProposal) {
+    const previousBlocks = editableBlocks;
     const sourceBlock = editableBlocks.find((block) => block.id === proposal.sourceBlockId);
     const nextBlocks = applyCiceroActionProposal(editableBlocks, proposal);
     const changedBlock = nextBlocks.find((block) => block.id === proposal.sourceBlockId);
     setEditableBlocks(nextBlocks);
     setCiceroProposals((proposals) => proposals.filter((candidate) => candidate.id !== proposal.id));
-    await saveBlocks(nextBlocks, `Accepted Cicero proposal: ${proposal.title}.`, proposal.rationale, {
+    const saved = await saveBlocks(nextBlocks, `Accepted Cicero proposal: ${proposal.title}.`, proposal.rationale, {
       original: sourceBlock ? describeBlockForDecision(sourceBlock) : undefined,
       replacement: changedBlock ? describeBlockForDecision(changedBlock) : proposal.content
     });
+    if (saved) {
+      setProposalUndo({ blocks: previousBlocks, title: proposal.title });
+    }
+  }
+
+  async function undoLastProposal() {
+    if (!proposalUndo) return;
+    const saved = await saveBlocks(
+      proposalUndo.blocks,
+      `Undid Cicero proposal: ${proposalUndo.title}.`,
+      "Reverted the last accepted proposal to the prior block state."
+    );
+    if (saved) {
+      setProposalUndo(undefined);
+    }
   }
 
   function rejectCiceroProposal(proposal: CiceroActionProposal) {
@@ -1001,6 +1022,14 @@ export function App({ commands = tauriCommands }: AppProps) {
                 ) : null}
               </div>
             </section>
+            {proposalUndo ? (
+              <p className="stage-notice" role="status">
+                Accepted "{proposalUndo.title}".
+                <button type="button" onClick={() => void undoLastProposal()} disabled={blockSaveStatus === "saving"}>
+                  Undo
+                </button>
+              </p>
+            ) : null}
             {voiceLearning?.suggestions.length ? (
               <VoiceLearningPanel
                 learning={voiceLearning}
