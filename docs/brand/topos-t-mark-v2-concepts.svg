@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1180" height="520" viewBox="0 0 1180 520" role="img" aria-labelledby="title desc">
+  <title id="title">Topos T mark v2 concepts</title>
+  <desc id="desc">Three minimal Topos logo directions centered on an orange architectural T.</desc>
+  <defs>
+    <style>
+      .bg { fill: #191917; }
+      .panel { fill: #222220; stroke: #373733; stroke-width: 1.2; }
+      .ink { fill: #EFEEE8; font-family: "IBM Plex Sans", Inter, Arial, sans-serif; letter-spacing: 0; }
+      .muted { fill: #918D83; font-family: "IBM Plex Sans", Inter, Arial, sans-serif; letter-spacing: 0; }
+      .orange { fill: #D87948; }
+      .field { fill: #1C1C1A; }
+    </style>
+  </defs>
+  <rect class="bg" width="1180" height="520"/>
+  <text class="ink" x="48" y="68" font-size="32" font-weight="600">Topos mark reset</text>
+  <text class="muted" x="49" y="98" font-size="16">Orange T first. Classical weight only by proportion.</text>
+
+  <g transform="translate(48 138)">
+    <rect class="panel" width="330" height="330" rx="8"/>
+    <rect class="field" x="72" y="46" width="186" height="186" rx="46"/>
+    <g class="orange" transform="translate(72 46)">
+      <rect x="45" y="44" width="96" height="24" rx="5"/>
+      <rect x="82" y="64" width="22" height="86" rx="5"/>
+      <rect x="66" y="144" width="54" height="18" rx="5"/>
+    </g>
+    <text class="ink" x="74" y="280" font-size="20" font-weight="600">A. App glyph</text>
+    <text class="muted" x="74" y="306" font-size="14">Best small-size read.</text>
+  </g>
+
+  <g transform="translate(424 138)">
+    <rect class="panel" width="330" height="330" rx="8"/>
+    <g class="orange" transform="translate(65 36)">
+      <rect x="23" y="54" width="154" height="36" rx="8"/>
+      <rect x="83" y="84" width="34" height="138" rx="8"/>
+      <rect x="56" y="212" width="88" height="28" rx="7"/>
+    </g>
+    <text class="ink" x="74" y="280" font-size="20" font-weight="600">B. Plain architectural T</text>
+    <text class="muted" x="74" y="306" font-size="14">No ornament, just mass.</text>
+  </g>
+
+  <g transform="translate(800 138)">
+    <rect class="panel" width="330" height="330" rx="8"/>
+    <g class="orange" transform="translate(65 38)">
+      <path d="M18 58h164l-8 34h-58v126h28l10 32H46l10-32h28V92H26L18 58Z"/>
+    </g>
+    <text class="ink" x="74" y="280" font-size="20" font-weight="600">C. Slightly classical</text>
+    <text class="muted" x="74" y="306" font-size="14">The furthest I’d push it.</text>
+  </g>
+</svg>

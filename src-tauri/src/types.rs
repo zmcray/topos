@@ -13,6 +13,12 @@ pub struct AppSettings {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
+pub struct CiceroProviderOutput {
+    pub text: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
 pub struct CommandError {
     pub code: String,
     pub message: String,
@@ -37,7 +43,11 @@ pub struct ScanDiagnostic {
 }
 
 impl ScanDiagnostic {
-    pub fn warning(code: impl Into<String>, message: impl Into<String>, path: Option<String>) -> Self {
+    pub fn warning(
+        code: impl Into<String>,
+        message: impl Into<String>,
+        path: Option<String>,
+    ) -> Self {
         Self {
             code: code.into(),
             severity: "warning".to_string(),

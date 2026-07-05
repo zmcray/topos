@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="820" viewBox="0 0 1200 820" role="img" aria-labelledby="title desc">
+  <title id="title">Topos simplified T column concepts</title>
+  <desc id="desc">Four simplified orange T marks inspired by a Grecian column.</desc>
+  <defs>
+    <style>
+      .bg { fill: #191917; }
+      .panel { fill: #222220; stroke: #373733; stroke-width: 1.5; }
+      .ink { fill: #EFEEE8; font-family: "IBM Plex Sans", Inter, Arial, sans-serif; letter-spacing: 0; }
+      .muted { fill: #918D83; font-family: "IBM Plex Sans", Inter, Arial, sans-serif; letter-spacing: 0; }
+      .orange { fill: #D87948; }
+      .cut { fill: #191917; opacity: .62; }
+      .stroke { fill: none; stroke: #D87948; stroke-width: 28; stroke-linecap: round; stroke-linejoin: round; }
+      .stroke-thin { fill: none; stroke: #D87948; stroke-width: 18; stroke-linecap: round; stroke-linejoin: round; }
+    </style>
+  </defs>
+  <rect class="bg" width="1200" height="820"/>
+  <text class="ink" x="64" y="78" font-size="40" font-weight="600">Topos T-column simplification</text>
+  <text class="muted" x="66" y="112" font-size="17">Orange T first, Grecian column second. Four reduced directions.</text>
+
+  <g transform="translate(64 156)">
+    <rect class="panel" width="500" height="270" rx="8"/>
+    <g transform="translate(64 34)">
+      <path class="orange" d="M56 32h228l-18 48h-70v156h46l18 50H80l18-50h46V80H74L56 32Z"/>
+      <rect class="orange" x="110" y="0" width="120" height="32" rx="6"/>
+      <rect class="cut" x="160" y="100" width="10" height="116" rx="5"/>
+      <rect class="cut" x="190" y="100" width="10" height="116" rx="5"/>
+    </g>
+    <text class="ink" x="320" y="84" font-size="23" font-weight="600">01 Solid T</text>
+    <text class="muted" x="320" y="116" font-size="15">Strongest app-icon read.</text>
+    <text class="muted" x="320" y="140" font-size="15">The flutes are optional.</text>
+  </g>
+
+  <g transform="translate(636 156)">
+    <rect class="panel" width="500" height="270" rx="8"/>
+    <g transform="translate(71 38)">
+      <path class="orange" d="M72 34h196v42h-70v162h42l18 44H82l18-44h42V76H72V34Z"/>
+      <path class="orange" d="M106 0h128l20 34H86L106 0Z"/>
+      <path class="cut" d="M159 98h14v118h-14zM189 98h14v118h-14z"/>
+    </g>
+    <text class="ink" x="320" y="84" font-size="23" font-weight="600">02 Doric cap</text>
+    <text class="muted" x="320" y="116" font-size="15">A little more classical.</text>
+    <text class="muted" x="320" y="140" font-size="15">Still reads as a T.</text>
+  </g>
+
+  <g transform="translate(64 470)">
+    <rect class="panel" width="500" height="270" rx="8"/>
+    <g transform="translate(80 38)">
+      <path class="stroke" d="M52 42h214"/>
+      <path class="stroke" d="M159 42v196"/>
+      <path class="stroke-thin" d="M96 238h126"/>
+      <path class="stroke-thin" d="M118 0h82"/>
+      <path class="stroke-thin" d="M129 96v98M189 96v98"/>
+    </g>
+    <text class="ink" x="320" y="84" font-size="23" font-weight="600">03 Monoline</text>
+    <text class="muted" x="320" y="116" font-size="15">Simplest small-size mark.</text>
+    <text class="muted" x="320" y="140" font-size="15">Less column, more symbol.</text>
+  </g>
+
+  <g transform="translate(636 470)">
+    <rect class="panel" width="500" height="270" rx="8"/>
+    <g transform="translate(82 29)">
+      <rect x="42" y="0" width="230" height="230" rx="48" fill="#1C1C1A"/>
+      <path class="orange" d="M85 55h144l-14 38h-39v93h26l14 38H98l14-38h26V93H99L85 55Z"/>
+      <rect class="orange" x="122" y="31" width="72" height="24" rx="5"/>
+      <rect class="cut" x="149" y="105" width="8" height="66" rx="4"/>
+      <rect class="cut" x="169" y="105" width="8" height="66" rx="4"/>
+    </g>
+    <text class="ink" x="320" y="84" font-size="23" font-weight="600">04 App glyph</text>
+    <text class="muted" x="320" y="116" font-size="15">Candidate for dock icon.</text>
+    <text class="muted" x="320" y="140" font-size="15">Compact and heavier.</text>
+  </g>
+</svg>

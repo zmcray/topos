@@ -50,7 +50,7 @@ describe("eval runner", () => {
     ]);
   });
 
-  it("names missing locked beats as repair work", () => {
+  it("names missing beats as repair work", () => {
     const workspace = inventory([
       file("operator/premise.md", "# Operator\n\n## Thesis Line\n\nOperators win because cadence compounds judgment."),
       file("operator/spine.md", "# Spine\n\n## Argument Spine\n\nCadence compounds judgment."),

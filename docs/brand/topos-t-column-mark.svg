@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+  <title id="title">Topos T column mark</title>
+  <desc id="desc">A simplified orange T shaped like a classical column.</desc>
+  <rect width="512" height="512" rx="96" fill="#191917"/>
+  <g fill="#D87948">
+    <path d="M142 108h228l-18 48h-70v198h46l18 50H166l18-50h46V156h-70l-18-48Z"/>
+    <rect x="196" y="76" width="120" height="32" rx="6"/>
+  </g>
+  <g fill="#191917" opacity=".62">
+    <rect x="246" y="176" width="10" height="160" rx="5"/>
+    <rect x="276" y="176" width="10" height="160" rx="5"/>
+  </g>
+</svg>

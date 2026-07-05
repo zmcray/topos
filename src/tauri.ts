@@ -2,6 +2,10 @@ import { invoke } from "@tauri-apps/api/core";
 
 import type { AppState, WorkspaceInventory } from "./domain/scan";
 
+export interface CiceroProviderOutput {
+  text: string;
+}
+
 export interface ToposCommands {
   chooseWorkspace(): Promise<WorkspaceInventory>;
   scanWorkspace(): Promise<WorkspaceInventory>;
@@ -29,6 +33,8 @@ export interface ToposCommands {
   loadAppState(): Promise<AppState>;
   saveSelection(thesisId?: string, stage?: string): Promise<AppState>;
   saveAgentSettings(provider: string, model: string, apiKey: string): Promise<AppState>;
+  runCiceroProvider(provider: string, model: string, prompt: string): Promise<CiceroProviderOutput>;
+  importDocuments(thesisFolder: string): Promise<WorkspaceInventory>;
   clearWorkspace(): Promise<AppState>;
 }
 
@@ -91,6 +97,18 @@ export const tauriCommands: ToposCommands = {
     }
     return invoke<AppState>("save_agent_settings", { provider, model, apiKey });
   },
+  runCiceroProvider: async (provider: string, model: string, prompt: string) => {
+    if (!isTauriRuntime()) {
+      return {
+        text: `Claude Code preview is only available in the desktop app.\n\n${prompt.slice(0, 1200)}`
+      };
+    }
+    return invoke<CiceroProviderOutput>("run_cicero_provider", { provider, model, prompt });
+  },
+  importDocuments: (thesisFolder: string) =>
+    invokeOrThrow<WorkspaceInventory>("import_documents", {
+      thesisFolder
+    }),
   clearWorkspace: async () => {
     if (!isTauriRuntime()) return {};
     return invoke<AppState>("clear_workspace");

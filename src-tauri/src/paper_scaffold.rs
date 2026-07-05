@@ -86,7 +86,7 @@ fn stage_files(title: &str) -> Vec<(&'static str, String)> {
                 title,
                 "Beats",
                 "Flesh out each section of the spine with two to four necessary beats. Each beat should be a drafting obligation, not a loose note.",
-                "Add the locked beats here.",
+                "Add the necessary beats here.",
             ),
         ),
         ("research.md", research_scaffold(title)),
@@ -113,7 +113,7 @@ fn stage_files(title: &str) -> Vec<(&'static str, String)> {
             scaffold(
                 title,
                 "Sign-off",
-                "Record the final locked argument, known caveats, and what future edits must preserve.",
+                "Record the final argument, known caveats, and what future edits must preserve.",
                 "Add sign-off notes here.",
             ),
         ),
@@ -133,7 +133,7 @@ fn research_scaffold(title: &str) -> String {
     scaffold(
         title,
         "Research",
-        "Use this stage after beats are locked. Drop external results into research_sources/ or paste them below. The goal is additional content and red-team pressure against each beat.\n\nStandard external prompt:\nYou are red-teaming and extending a paper from its locked beats. For each beat, identify stronger evidence, missing context, objections, and counterexamples. Preserve citations and distinguish fact from interpretation.\n\nRequired output template:\n## Beat Research\n- Beat:\n- Additional support:\n- Source title:\n- Source URL or citation:\n- Source type: primary / reported / analysis / anecdote\n- How it changes the draft:\n\n## Red Team\n- Beat or claim challenged:\n- Strongest objection:\n- Best source or example:\n- Draft implication:\n- Recommended answer or concession:",
+        "Use this stage after beats are drafted. Drop external results into research_sources/ or paste them below. The goal is additional content and red-team pressure against each beat.\n\nStandard external prompt:\nYou are red-teaming and extending a paper from its drafted beats. For each beat, identify stronger evidence, missing context, objections, and counterexamples. Preserve citations and distinguish fact from interpretation.\n\nRequired output template:\n## Beat Research\n- Beat:\n- Additional support:\n- Source title:\n- Source URL or citation:\n- Source type: primary / reported / analysis / anecdote\n- How it changes the draft:\n\n## Red Team\n- Beat or claim challenged:\n- Strongest objection:\n- Best source or example:\n- Draft implication:\n- Recommended answer or concession:",
         "Add beat research, red-team objections, and sourced additions here.",
     )
 }
@@ -187,8 +187,15 @@ mod tests {
         assert!(paths.contains(&"AI Optimist/capture.md"));
         assert!(paths.contains(&"AI Optimist/spine.md"));
         assert!(paths.contains(&"AI Optimist/research.md"));
-        assert!(temp.path().join("AI Optimist").join("proof_sources").is_dir());
-        assert!(inventory.files.iter().all(|file| file.content.contains("topos: scaffold")));
+        assert!(temp
+            .path()
+            .join("AI Optimist")
+            .join("proof_sources")
+            .is_dir());
+        assert!(inventory
+            .files
+            .iter()
+            .all(|file| file.content.contains("topos: scaffold")));
     }
 
     #[test]
@@ -197,7 +204,9 @@ mod tests {
         fs::create_dir(temp.path().join("Existing")).expect("mkdir");
 
         assert_eq!(
-            create_paper_in_workspace(temp.path(), "   ").expect_err("empty").code,
+            create_paper_in_workspace(temp.path(), "   ")
+                .expect_err("empty")
+                .code,
             "PaperTitleInvalid"
         );
         assert_eq!(

@@ -73,7 +73,9 @@ pub fn modified_at_seconds(path: &Path) -> Result<u64, CommandError> {
         .ok()
         .and_then(|modified| modified.duration_since(UNIX_EPOCH).ok())
         .map(|duration| duration.as_secs())
-        .ok_or_else(|| CommandError::new("DraftTargetInvalid", "Could not read draft modified time."))
+        .ok_or_else(|| {
+            CommandError::new("DraftTargetInvalid", "Could not read draft modified time.")
+        })
 }
 
 fn normalize_relative_path(path: &str, code: &str) -> Result<PathBuf, CommandError> {
@@ -83,7 +85,10 @@ fn normalize_relative_path(path: &str, code: &str) -> Result<PathBuf, CommandErr
 
     let candidate = Path::new(path);
     if candidate.is_absolute() {
-        return Err(CommandError::new(code, "Draft path must be relative to the workspace."));
+        return Err(CommandError::new(
+            code,
+            "Draft path must be relative to the workspace.",
+        ));
     }
 
     let mut normalized = PathBuf::new();
@@ -229,8 +234,14 @@ mod tests {
         )
         .expect("save");
 
-        assert_eq!(fs::read_to_string(&draft).expect("read"), "# Draft\n\nUpdated.");
-        assert!(inventory.files.iter().any(|file| file.relative_path == "alpha/draft.md"));
+        assert_eq!(
+            fs::read_to_string(&draft).expect("read"),
+            "# Draft\n\nUpdated."
+        );
+        assert!(inventory
+            .files
+            .iter()
+            .any(|file| file.relative_path == "alpha/draft.md"));
     }
 
     #[test]
@@ -262,8 +273,14 @@ mod tests {
         ];
 
         for (folder, relative_path, modified_at) in cases {
-            let error =
-                save_draft_to_workspace(temp.path(), folder, relative_path, modified_at, "# Updated").expect_err("reject");
+            let error = save_draft_to_workspace(
+                temp.path(),
+                folder,
+                relative_path,
+                modified_at,
+                "# Updated",
+            )
+            .expect_err("reject");
             assert!(matches!(
                 error.code.as_str(),
                 "DraftPathInvalid" | "DraftTargetInvalid" | "DraftWriteConflict"
@@ -282,8 +299,14 @@ mod tests {
         writeln!(outside, "# Outside").expect("write");
         symlink(outside.path(), temp.path().join("alpha").join("draft.md")).expect("symlink");
 
-        let error =
-            save_draft_to_workspace(temp.path(), "alpha", Some("alpha/draft.md"), None, "# Updated").expect_err("reject");
+        let error = save_draft_to_workspace(
+            temp.path(),
+            "alpha",
+            Some("alpha/draft.md"),
+            None,
+            "# Updated",
+        )
+        .expect_err("reject");
 
         assert_eq!(error.code, "DraftTargetInvalid");
     }
@@ -292,8 +315,14 @@ mod tests {
     fn rejects_oversized_drafts() {
         let temp = tempfile::tempdir().expect("tempdir");
 
-        let error = save_draft_to_workspace(temp.path(), "alpha", None, None, &"x".repeat(1024 * 1024 + 1))
-            .expect_err("reject");
+        let error = save_draft_to_workspace(
+            temp.path(),
+            "alpha",
+            None,
+            None,
+            &"x".repeat(1024 * 1024 + 1),
+        )
+        .expect_err("reject");
 
         assert_eq!(error.code, "DraftTooLarge");
     }

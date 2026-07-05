@@ -63,7 +63,7 @@ export const sampleInventory: WorkspaceInventory = {
       directory: "operator-moment",
       sizeBytes: 920,
       content:
-        "# Locked Beats\n\n- The SaaS arbitrage window compressed.\n- Holdco execution still rewards taste, speed, and discipline.\n- AI changes the operating leverage, not the underwriting obligation.\n\n## Decisions\n\n- Decided to center the paper on operating cadence, not tool novelty."
+        "# Beats\n\n- The SaaS arbitrage window compressed.\n- Holdco execution still rewards taste, speed, and discipline.\n- AI changes the operating leverage, not the underwriting obligation.\n\n## Decisions\n\n- Decided to center the paper on operating cadence, not tool novelty."
     },
     {
       id: "operator-proof",
@@ -108,7 +108,7 @@ export const sampleInventory: WorkspaceInventory = {
       directory: "absorption-gap",
       sizeBytes: 2700,
       content:
-        "# Draft\n\nThe absorption gap shows up after the demo, when the work has to survive inside the operating system of the company.\n\n## Decisions\n\n- Locked the audience as operators, not AI vendors."
+        "# Draft\n\nThe absorption gap shows up after the demo, when the work has to survive inside the operating system of the company.\n\n## Decisions\n\n- Landed the audience as operators, not AI vendors."
     }
   ]
 };
