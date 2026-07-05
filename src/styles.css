@@ -1433,6 +1433,22 @@ summary:focus-visible,
   line-height: 1.42;
 }
 
+.research-missing-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.research-missing-actions button {
+  padding: 3px 10px;
+  border: 1px solid var(--soft-line);
+  border-radius: var(--radius-md);
+  background: var(--field);
+  color: var(--soft-text);
+  font-size: 0.76rem;
+  cursor: pointer;
+}
+
 .research-automation ul {
   display: grid;
   gap: 6px;

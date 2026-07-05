@@ -923,6 +923,7 @@ export function App({ commands = tauriCommands }: AppProps) {
                     focusedSaveStatus={focusedSaveStatus}
                     focusedError={focusedError}
                     onSaveResearchBrief={() => void saveResearchBrief()}
+                    onSelectStage={(stage) => void selectStage(stage)}
                     onAcceptProposal={(proposal) => void acceptCiceroProposal(proposal)}
                     onRejectProposal={rejectCiceroProposal}
                   />
@@ -1101,6 +1102,7 @@ function StageChatPanel({
   focusedSaveStatus,
   focusedError,
   onSaveResearchBrief,
+  onSelectStage,
   onAcceptProposal,
   onRejectProposal
 }: {
@@ -1129,6 +1131,7 @@ function StageChatPanel({
   focusedSaveStatus: "idle" | "saving" | "saved";
   focusedError?: AppError;
   onSaveResearchBrief(): void;
+  onSelectStage(stage: StageKey): void;
   onAcceptProposal(proposal: CiceroActionProposal): void;
   onRejectProposal(proposal: CiceroActionProposal): void;
 }) {
@@ -1185,6 +1188,7 @@ function StageChatPanel({
       onSaveStage={onSaveFocusedStage}
       onSend={onSend}
       onSaveResearchBrief={onSaveResearchBrief}
+      onSelectStage={onSelectStage}
       onAcceptProposal={onAcceptProposal}
       onRejectProposal={onRejectProposal}
     />
@@ -1209,6 +1213,7 @@ function FocusedStageWorkspace({
   onSaveStage,
   onSend,
   onSaveResearchBrief,
+  onSelectStage,
   onAcceptProposal,
   onRejectProposal
 }: {
@@ -1229,6 +1234,7 @@ function FocusedStageWorkspace({
   onSaveStage(stage: StageKey, content: string): void;
   onSend(message: string): void;
   onSaveResearchBrief(): void;
+  onSelectStage(stage: StageKey): void;
   onAcceptProposal(proposal: CiceroActionProposal): void;
   onRejectProposal(proposal: CiceroActionProposal): void;
 }) {
@@ -1302,6 +1308,7 @@ function FocusedStageWorkspace({
           status={researchSaveStatus}
           error={researchSaveError}
           onSave={onSaveResearchBrief}
+          onGoToStage={onSelectStage}
           compact
         />
       ) : null}
@@ -1607,11 +1614,18 @@ function CorpusFewShotPanel({ context }: { context: CorpusFewShotContext }) {
   );
 }
 
+const RESEARCH_INPUT_STAGES: Record<string, StageKey> = {
+  [STAGE_LABELS.premise]: "premise",
+  "Spine or beats": "beats",
+  [STAGE_LABELS.proof]: "proof"
+};
+
 function ResearchAutomationPanel({
   automation,
   status,
   error,
   onSave,
+  onGoToStage,
   compact = false
 }: {
   automation: ResearchAutomation;
@@ -1619,6 +1633,7 @@ function ResearchAutomationPanel({
   error?: AppError;
   compact?: boolean;
   onSave(): void;
+  onGoToStage(stage: StageKey): void;
 }) {
   const supportCount = automation.tasks.filter((task) => task.kind === "support").length;
   const counterCount = automation.tasks.filter((task) => task.kind === "counterargument").length;
@@ -1634,9 +1649,24 @@ function ResearchAutomationPanel({
             {supportCount} for, {counterCount} against, {verificationCount} verification, {automation.sourceCandidates.length} source intake.
           </p>
         ) : (
-          <p>Missing {automation.missingInputs.join(", ")}.</p>
+          <p>
+            Complete {automation.missingInputs.join(", ")} first — the research brief is generated from them.
+          </p>
         )}
       </div>
+      {!automation.available ? (
+        <div className="research-missing-actions">
+          {automation.missingInputs.map((label) => {
+            const stage = RESEARCH_INPUT_STAGES[label];
+            if (!stage) return null;
+            return (
+              <button type="button" key={label} onClick={() => onGoToStage(stage)}>
+                Go to {STAGE_LABELS[stage]}
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
       {automation.available ? (
         <>
           {compact ? null : (
