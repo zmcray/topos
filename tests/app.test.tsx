@@ -223,6 +223,46 @@ describe("App", () => {
     );
   });
 
+  it("applies learned voice suggestions to voice-rules.md from the draft stage", async () => {
+    const decisionsLog =
+      "# Decisions\n\n## 2026-06-23T10:00:00Z - Draft\n\n- Decision: Accepted draft edit.\n- Why: Weakener removed.\n- Original: really very important\n- Replacement: important\n";
+    const draftInventory = inventoryWithFiles([
+      file("operator/premise.md", "# Premise\n\n## Thesis Sentence\n\nOperators win.", 40),
+      file("operator/draft.md", "# Draft\n\nOperators win when handoffs tighten.", 41),
+      file("operator/DECISIONS.md", decisionsLog, 42)
+    ]);
+    const fakeCommands = commands({
+      loadAppState: vi.fn().mockResolvedValue({
+        workspacePath: "/tmp/topos",
+        lastThesisId: "operator",
+        lastStage: "draft"
+      }),
+      scanWorkspace: vi.fn().mockResolvedValue(draftInventory),
+      saveStageArtifact: vi.fn().mockResolvedValue(draftInventory),
+      appendDecision: vi.fn().mockResolvedValue(draftInventory)
+    });
+
+    render(<App commands={fakeCommands} />);
+
+    const panel = await screen.findByRole("region", { name: "Learned voice rules" });
+    fireEvent.click(within(panel).getByRole("button", { name: /Add to voice rules/ }));
+
+    await waitFor(() =>
+      expect(fakeCommands.saveStageArtifact).toHaveBeenCalledWith(
+        "operator",
+        "operator/voice-rules.md",
+        undefined,
+        expect.stringContaining("## Learned from accepted edits")
+      )
+    );
+    expect(fakeCommands.appendDecision).toHaveBeenCalledWith(
+      "operator",
+      "draft",
+      "Applied learned voice rules.",
+      expect.any(String)
+    );
+  });
+
   it("shows the decision trail parsed back from DECISIONS.md", async () => {
     const fakeCommands = commands({
       loadAppState: vi.fn().mockResolvedValue({

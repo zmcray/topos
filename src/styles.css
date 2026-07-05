@@ -1445,6 +1445,54 @@ summary:focus-visible,
   line-height: 1.42;
 }
 
+.voice-learning {
+  display: grid;
+  gap: 10px;
+  max-width: 980px;
+  padding: 13px;
+  border: 1px solid rgba(133, 133, 109, 0.5);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+}
+
+.voice-learning h3,
+.voice-learning p {
+  margin: 0;
+}
+
+.voice-learning h3 {
+  color: var(--text);
+  font-size: 0.95rem;
+}
+
+.voice-learning p,
+.voice-learning li {
+  color: var(--soft-text);
+  font-size: 0.84rem;
+  line-height: 1.42;
+}
+
+.voice-learning ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding-left: 18px;
+}
+
+.voice-learning button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  padding: 5px 12px;
+  border: 1px solid var(--soft-line);
+  border-radius: var(--radius-md);
+  background: var(--field);
+  color: var(--soft-text);
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
 .decision-trail {
   display: grid;
   gap: 10px;

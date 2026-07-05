@@ -64,7 +64,13 @@ import {
   type DraftSelection
 } from "./domain/draft";
 import { buildEvalRun, type EvalRun } from "./domain/evaluation";
-import { buildVoiceRulesHarness, type VoiceRulesHarness } from "./domain/rules";
+import {
+  buildVoiceLearningLoop,
+  buildVoiceLearningWrite,
+  buildVoiceRulesHarness,
+  type VoiceLearningLoop,
+  type VoiceRulesHarness
+} from "./domain/rules";
 import { buildResearchAutomation, type ResearchAutomation } from "./domain/research";
 import { buildThesisOverlaps, type ThesisOverlap } from "./domain/overlap";
 import { STAGE_LABELS, STAGES, type ParsedWorkspace, type StageKey, type Thesis, parseWorkspaceInventory } from "./domain/topos";
@@ -183,6 +189,12 @@ export function App({ commands = tauriCommands }: AppProps) {
     () => (selectedThesis ? buildCorpusFewShotContext(inventory, selectedThesis) : undefined),
     [inventory, selectedThesis]
   );
+  const voiceLearning = useMemo(
+    () => (selectedThesis && selectedStage === "draft" ? buildVoiceLearningLoop(inventory, selectedThesis) : undefined),
+    [inventory, selectedStage, selectedThesis]
+  );
+  const [voiceLearningStatus, setVoiceLearningStatus] = useState<"idle" | "saving" | "saved">("idle");
+  const [voiceLearningError, setVoiceLearningError] = useState<AppError>();
 
   useEffect(() => {
     let cancelled = false;
@@ -435,6 +447,33 @@ export function App({ commands = tauriCommands }: AppProps) {
     } catch (caught) {
       setDecisionError(normalizeError(caught));
       setDecisionStatus("error");
+    }
+  }
+
+  async function applyVoiceLearning() {
+    if (!selectedThesis || !voiceLearning?.suggestions.length || voiceLearningStatus === "saving") return;
+
+    setVoiceLearningStatus("saving");
+    setVoiceLearningError(undefined);
+    try {
+      const write = buildVoiceLearningWrite(inventory, selectedThesis, voiceLearning.suggestions);
+      if (!write) {
+        setVoiceLearningStatus("idle");
+        return;
+      }
+      await commands.saveStageArtifact(selectedThesis.folder, write.relativePath, write.expectedModifiedAt, write.content);
+      setInventory(
+        await commands.appendDecision(
+          selectedThesis.folder,
+          "draft",
+          "Applied learned voice rules.",
+          "Accepted-edit patterns were promoted into voice-rules.md."
+        )
+      );
+      setVoiceLearningStatus("saved");
+    } catch (caught) {
+      setVoiceLearningError(normalizeError(caught));
+      setVoiceLearningStatus("idle");
     }
   }
 
@@ -962,6 +1001,14 @@ export function App({ commands = tauriCommands }: AppProps) {
                 ) : null}
               </div>
             </section>
+            {voiceLearning?.suggestions.length ? (
+              <VoiceLearningPanel
+                learning={voiceLearning}
+                status={voiceLearningStatus}
+                error={voiceLearningError}
+                onApply={() => void applyVoiceLearning()}
+              />
+            ) : null}
             <DecisionTrailPanel decisions={selectedThesis.decisions} selectedStage={selectedStage} />
           </section>
         ) : workspace.theses.length ? (
@@ -974,6 +1021,47 @@ export function App({ commands = tauriCommands }: AppProps) {
         )}
       </section>
     </main>
+  );
+}
+
+function VoiceLearningPanel({
+  learning,
+  status,
+  error,
+  onApply
+}: {
+  learning: VoiceLearningLoop;
+  status: "idle" | "saving" | "saved";
+  error?: AppError;
+  onApply(): void;
+}) {
+  return (
+    <section className="voice-learning" aria-label="Learned voice rules">
+      <div>
+        <span className="eyebrow">Voice learning</span>
+        <h3>
+          {learning.suggestions.length} learned rule{learning.suggestions.length === 1 ? "" : "s"} from accepted edits
+        </h3>
+        <p>Promote these into {learning.targetPath} so future drafts inherit them.</p>
+      </div>
+      <ul>
+        {learning.suggestions.slice(0, 5).map((suggestion) => (
+          <li key={suggestion.id}>{suggestion.ruleText}</li>
+        ))}
+      </ul>
+      <button type="button" onClick={onApply} disabled={status === "saving"}>
+        <Save size={15} />
+        {status === "saving" ? "Writing" : status === "saved" ? "Written" : "Add to voice rules"}
+      </button>
+      {error ? (
+        <div className="inline-error">
+          <AlertTriangle size={16} />
+          <span>
+            <strong>{error.code}</strong> {error.message}
+          </span>
+        </div>
+      ) : null}
+    </section>
   );
 }
 
