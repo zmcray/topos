@@ -794,6 +794,13 @@ summary:focus-visible,
   background: var(--field);
 }
 
+.masthead-meta .upstream-change {
+  display: block;
+  color: var(--warning);
+  font-size: 0.74rem;
+  line-height: 1.4;
+}
+
 .masthead-meta button.mark-reviewed {
   display: block;
   margin-top: 3px;

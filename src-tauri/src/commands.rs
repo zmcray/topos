@@ -258,6 +258,21 @@ pub async fn append_decision(
 }
 
 #[tauri::command]
+pub async fn load_review_state() -> Result<String, CommandError> {
+    Ok(crate::settings::load_review_state())
+}
+
+#[tauri::command]
+pub async fn save_review_state(raw: String) -> Result<(), CommandError> {
+    crate::settings::save_review_state(&raw).map_err(|error| {
+        CommandError::new(
+            "ReviewStateInvalid",
+            format!("Could not persist review state: {error}"),
+        )
+    })
+}
+
+#[tauri::command]
 pub async fn load_app_state(
     state: State<'_, Mutex<AppSettings>>,
 ) -> Result<AppSettings, CommandError> {

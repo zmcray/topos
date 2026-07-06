@@ -70,7 +70,14 @@ import {
 import { buildEvalRun } from "./domain/evaluation";
 import { buildVoiceLearningLoop, buildVoiceLearningWrite, buildVoiceRulesHarness } from "./domain/rules";
 import { buildResearchAutomation } from "./domain/research";
-import { STAGE_LABELS, STAGES, type StageKey, type Thesis, parseWorkspaceInventory } from "./domain/topos";
+import {
+  diffReviewSections,
+  extractReviewSections,
+  parseReviewState,
+  type ReviewSection,
+  type ReviewState
+} from "./domain/review-diff";
+import { STAGE_LABELS, STAGES, upstreamStagesFor, type StageKey, type Thesis, parseWorkspaceInventory } from "./domain/topos";
 import type { AppState, WorkspaceInventory } from "./domain/scan";
 import { type ToposCommands, tauriCommands } from "./tauri";
 
@@ -88,6 +95,7 @@ export function App({ commands = tauriCommands }: AppProps) {
   const [selectedStage, setSelectedStage] = useState<StageKey>("capture");
   const [railStageFilter, setRailStageFilter] = useState<StageKey | "all">("all");
   const [stageNotice, setStageNotice] = useState<{ requested: StageKey; fallback: StageKey }>();
+  const [reviewState, setReviewState] = useState<ReviewState>({});
   const [isRailCollapsed, setIsRailCollapsed] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<AppError>();
@@ -174,6 +182,17 @@ export function App({ commands = tauriCommands }: AppProps) {
         : undefined,
     [inventory.files, selectedStage, selectedThesis, voiceRulesHarness]
   );
+  const upstreamChanges = useMemo(() => {
+    if (!selectedThesis || !activeStage || activeStage.review.status !== "needs-review") return [];
+    const snapshots = reviewState[selectedThesis.folder]?.[selectedStage];
+    if (!snapshots) return [];
+    return activeStage.review.reasons.flatMap((reason) => {
+      const upstream = selectedThesis.stageArtifacts.find((candidate) => candidate.stage === reason.upstreamStage);
+      if (!upstream?.content) return [];
+      const changes = diffReviewSections(snapshots[reason.upstreamStage], extractReviewSections(upstream.content));
+      return changes.length ? [`${reason.upstreamLabel}: ${changes.join(", ")}`] : [];
+    });
+  }, [activeStage, reviewState, selectedStage, selectedThesis]);
   const researchAutomation = useMemo(
     () => (selectedThesis && isResearchAutomationStage(selectedStage) ? buildResearchAutomation(selectedThesis) : undefined),
     [selectedStage, selectedThesis]
@@ -213,6 +232,9 @@ export function App({ commands = tauriCommands }: AppProps) {
         if (restored.lastStage && STAGES.includes(restored.lastStage as StageKey)) {
           setSelectedStage(restored.lastStage as StageKey);
         }
+
+        setReviewState(parseReviewState(await commands.loadReviewState().catch(() => "{}")));
+        if (cancelled) return;
 
         const restoredProvider = restored.ciceroProvider ?? CICERO_CLAUDE_CODE_PROVIDER;
         setCiceroProvider(restoredProvider);
@@ -496,6 +518,25 @@ export function App({ commands = tauriCommands }: AppProps) {
       // stages, which is exactly what "reviewed after the upstream change" means
       // in the timestamp-derived review model.
       setInventory(await commands.saveStageArtifact(selectedThesis.folder, artifact.relativePath, artifact.modifiedAt, artifact.content));
+
+      // Snapshot each upstream stage's sections so the next staleness can say
+      // WHAT changed, not just that something did.
+      const snapshots: Partial<Record<StageKey, ReviewSection[]>> = {};
+      for (const upstreamStage of upstreamStagesFor(stage)) {
+        const upstream = selectedThesis.stageArtifacts.find((candidate) => candidate.stage === upstreamStage);
+        if (upstream?.exists && upstream.content !== undefined) {
+          snapshots[upstreamStage] = extractReviewSections(upstream.content);
+        }
+      }
+      const nextReviewState: ReviewState = {
+        ...reviewState,
+        [selectedThesis.folder]: {
+          ...reviewState[selectedThesis.folder],
+          [stage]: snapshots
+        }
+      };
+      setReviewState(nextReviewState);
+      await commands.saveReviewState(JSON.stringify(nextReviewState));
     } catch (caught) {
       setError(normalizeError(caught));
     }
@@ -964,6 +1005,7 @@ export function App({ commands = tauriCommands }: AppProps) {
             <SelectedThesisMasthead
               thesis={selectedThesis}
               selectedStage={selectedStage}
+              upstreamChanges={upstreamChanges}
               onMarkReviewed={(stage) => void markStageReviewed(stage)}
             />
             <StagePipeline thesis={selectedThesis} selectedStage={selectedStage} onSelect={(stage) => void selectStage(stage)} />

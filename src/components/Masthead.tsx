@@ -44,10 +44,12 @@ export function StageFilter({
 export function SelectedThesisMasthead({
   thesis,
   selectedStage,
+  upstreamChanges = [],
   onMarkReviewed
 }: {
   thesis: Thesis;
   selectedStage: StageKey;
+  upstreamChanges?: string[];
   onMarkReviewed(stage: StageKey): void;
 }) {
   const activeStage = thesis.stageArtifacts.find((artifact) => artifact.stage === selectedStage);
@@ -85,6 +87,18 @@ export function SelectedThesisMasthead({
             ) : null}
           </dd>
         </div>
+        {upstreamChanges.length ? (
+          <div className="needs-review">
+            <dt>What changed</dt>
+            <dd>
+              {upstreamChanges.map((change) => (
+                <span className="upstream-change" key={change}>
+                  {change}
+                </span>
+              ))}
+            </dd>
+          </div>
+        ) : null}
         {rippleTargets.length ? (
           <div className="needs-review">
             <dt>Ripples to</dt>

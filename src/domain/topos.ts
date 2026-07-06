@@ -124,6 +124,10 @@ const STAGE_REVIEW_DEPENDENCIES: Partial<Record<StageKey, StageKey[]>> = {
   "signed-off": ["premise", "spine", "beats", "proof", "research", "draft", "eval"]
 };
 
+export function upstreamStagesFor(stage: StageKey): StageKey[] {
+  return STAGE_REVIEW_DEPENDENCIES[stage] ?? [];
+}
+
 const MISSING_REVIEW_STATE: StageReviewState = { status: "missing", reasons: [] };
 const CURRENT_REVIEW_STATE: StageReviewState = { status: "current", reasons: [] };
 
