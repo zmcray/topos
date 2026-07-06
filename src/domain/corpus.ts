@@ -1,5 +1,6 @@
 import type { WorkspaceFile, WorkspaceInventory } from "./scan";
 import type { Thesis } from "./topos";
+import { dedupeBy } from "./text";
 
 export type CorpusFewShotKind = "accepted-edit" | "signed-off";
 
@@ -125,16 +126,4 @@ function slugify(value: string): string {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
     .slice(0, 90);
-}
-
-function dedupeBy<T>(items: T[], keyFor: (item: T) => string): T[] {
-  const seen = new Set<string>();
-  const result: T[] = [];
-  for (const item of items) {
-    const key = keyFor(item);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    result.push(item);
-  }
-  return result;
 }

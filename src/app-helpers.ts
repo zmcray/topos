@@ -18,6 +18,8 @@ export interface ChatMessage {
   streaming?: boolean;
 }
 
+export type SaveStatus = "idle" | "saving" | "saved";
+
 export type BlockSaveStatus = "idle" | "dirty" | "saving" | "saved";
 
 export function formatDecisionTimestamp(timestamp: string): string {
@@ -44,61 +46,8 @@ export const RESEARCH_INPUT_STAGES: Record<string, StageKey> = {
   [STAGE_LABELS.proof]: "proof"
 };
 
-export interface LockLedgerItem {
-  id: string;
-  label: string;
-  body: string;
-  locked: boolean;
-}
-
-export function isLockingStage(stage: StageKey): boolean {
-  return stage === "spine" || stage === "beats";
-}
-
 export function isResearchAutomationStage(stage: StageKey): boolean {
   return stage === "proof" || stage === "research";
-}
-
-export function buildLockLedgerItems(
-  thesis: Thesis,
-  activeStage: Thesis["stageArtifacts"][number] | undefined,
-  selectedStage: StageKey
-): LockLedgerItem[] {
-  const items: LockLedgerItem[] = [];
-
-  if (selectedStage === "spine") {
-    const completedActiveStage = activeStage?.exists ? activeStage : undefined;
-    addLockLedgerItem(items, "Thesis sentence", thesis.resumeContext.thesisSentence, true);
-    addLockLedgerItem(items, "Argument spine", thesis.resumeContext.argumentSpine, true);
-
-    for (const section of extractArtifactSections(completedActiveStage)) {
-      addLockLedgerItem(items, section.label, section.body, Boolean(activeStage?.exists));
-    }
-
-    for (const line of extractCandidateLines(completedActiveStage?.content)) {
-      addLockLedgerItem(items, `Spine point ${items.length + 1}`, line, Boolean(activeStage?.exists));
-    }
-
-    if (!items.length) {
-      addLockLedgerItem(items, "Thesis sentence", "No saved spine point yet. Use the chat to pressure-test this section before landing it.", false);
-    }
-  }
-
-  if (selectedStage === "beats") {
-    thesis.resumeContext.lockedBeats.forEach((beat, index) => {
-      addLockLedgerItem(items, `Beat ${index + 1}`, beat, true);
-    });
-
-    for (const line of extractCandidateLines(activeStage?.content)) {
-      addLockLedgerItem(items, `Beat ${items.length + 1}`, line, Boolean(activeStage?.exists));
-    }
-
-    if (!items.length) {
-      addLockLedgerItem(items, "Beat 1", "No beat has landed yet. Use the chat to sequence the spine into necessary beats.", false);
-    }
-  }
-
-  return items.slice(0, 5);
 }
 
 export function findCreatedThesis(workspace: ParsedWorkspace, workingTitle: string): Thesis | undefined {
@@ -111,76 +60,6 @@ export function findCreatedThesis(workspace: ParsedWorkspace, workingTitle: stri
 
 export function normalizeTitleMatch(value: string): string {
   return value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-}
-
-export function addLockLedgerItem(items: LockLedgerItem[], label: string, value: string | undefined, locked: boolean) {
-  const body = compactLockText(value);
-  if (!body) return;
-
-  const duplicate = items.some((item) => item.label.toLowerCase() === label.toLowerCase() || item.body === body);
-  if (duplicate) return;
-
-  items.push({
-    id: `${label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${items.length}`,
-    label,
-    body,
-    locked
-  });
-}
-
-export function extractArtifactSections(artifact: Thesis["stageArtifacts"][number] | undefined): Array<{ label: string; body: string }> {
-  if (!artifact?.content) return [];
-
-  const lines = artifact.content.split(/\r?\n/);
-  const sections: Array<{ label: string; body: string }> = [];
-  let currentLabel: string | undefined;
-  let currentBody: string[] = [];
-
-  function flushSection() {
-    if (!currentLabel) return;
-    const body = currentBody.map(cleanMarkdownLine).filter(Boolean).join(" ");
-    if (body) sections.push({ label: currentLabel, body });
-  }
-
-  for (const line of lines) {
-    const heading = line.match(/^#{2,3}\s+(.+)$/);
-    if (heading) {
-      flushSection();
-      currentLabel = heading[1].trim();
-      currentBody = [];
-    } else if (currentLabel) {
-      currentBody.push(line);
-    }
-  }
-
-  flushSection();
-  return sections;
-}
-
-export function extractCandidateLines(content: string | undefined): string[] {
-  if (!content) return [];
-
-  return content
-    .split(/\r?\n/)
-    .map(cleanMarkdownLine)
-    .filter((line) => line.length > 32)
-    .slice(0, 8);
-}
-
-export function cleanMarkdownLine(value: string): string {
-  return value
-    .replace(/^#{1,6}\s+/, "")
-    .replace(/^[-*]\s+/, "")
-    .replace(/^>\s+/, "")
-    .replace(/\*\*/g, "")
-    .replace(/`/g, "")
-    .trim();
-}
-
-export function compactLockText(value: string | undefined): string | undefined {
-  const clean = value?.replace(/\s+/g, " ").trim();
-  if (!clean) return undefined;
-  return clean.length > 180 ? `${clean.slice(0, 177).trim()}...` : clean;
 }
 
 export function isEditableStage(stage: StageKey): stage is BlockEditStage {
@@ -248,7 +127,7 @@ export function appendCaptureEntry(existingContent: string | undefined, entry: s
   return `${base}\n\n## ${formatCaptureTimestamp(now)}\n\n${entry.trim()}\n`;
 }
 
-export function formatCaptureTimestamp(date: Date): string {
+function formatCaptureTimestamp(date: Date): string {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, "0");
   const day = String(date.getDate()).padStart(2, "0");

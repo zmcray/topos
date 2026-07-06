@@ -22,7 +22,8 @@ import {
   normalizeError,
   type AppError,
   type BlockSaveStatus,
-  type ChatMessage
+  type ChatMessage,
+  type SaveStatus
 } from "./app-helpers";
 import toposIconUrl from "./assets/brand/topos-icon.svg";
 import { CiceroSetupScreen } from "./components/CiceroSetup";
@@ -97,20 +98,20 @@ export function App({ commands = tauriCommands }: AppProps) {
   const [ciceroProvider, setCiceroProvider] = useState(CICERO_CLAUDE_CODE_PROVIDER);
   const [ciceroModel, setCiceroModel] = useState(CICERO_CLAUDE_CODE_DEFAULT_MODEL);
   const [ciceroApiKey, setCiceroApiKey] = useState("");
-  const [ciceroSettingsStatus, setCiceroSettingsStatus] = useState<"idle" | "saving" | "saved">("idle");
+  const [ciceroSettingsStatus, setCiceroSettingsStatus] = useState<SaveStatus>("idle");
   const [ciceroSettingsError, setCiceroSettingsError] = useState<AppError>();
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [ciceroProposals, setCiceroProposals] = useState<CiceroActionProposal[]>([]);
   const [ciceroError, setCiceroError] = useState<AppError>();
   const [isCiceroStreaming, setIsCiceroStreaming] = useState(false);
-  const [researchSaveStatus, setResearchSaveStatus] = useState<"idle" | "saving" | "saved">("idle");
+  const [researchSaveStatus, setResearchSaveStatus] = useState<SaveStatus>("idle");
   const [researchSaveError, setResearchSaveError] = useState<AppError>();
-  const [captureSaveStatus, setCaptureSaveStatus] = useState<"idle" | "saving" | "saved">("idle");
+  const [captureSaveStatus, setCaptureSaveStatus] = useState<SaveStatus>("idle");
   const [captureImportStatus, setCaptureImportStatus] = useState<"idle" | "importing" | "imported">("idle");
   const [captureError, setCaptureError] = useState<AppError>();
-  const [premiseSaveStatus, setPremiseSaveStatus] = useState<"idle" | "saving" | "saved">("idle");
+  const [premiseSaveStatus, setPremiseSaveStatus] = useState<SaveStatus>("idle");
   const [premiseError, setPremiseError] = useState<AppError>();
-  const [focusedSaveStatus, setFocusedSaveStatus] = useState<"idle" | "saving" | "saved">("idle");
+  const [focusedSaveStatus, setFocusedSaveStatus] = useState<SaveStatus>("idle");
   const [focusedError, setFocusedError] = useState<AppError>();
 
   const workspace = useMemo(() => parseWorkspaceInventory(inventory), [inventory]);
@@ -150,7 +151,7 @@ export function App({ commands = tauriCommands }: AppProps) {
   const [draftSelection, setDraftSelection] = useState<DraftSelection>({ from: 0, to: 0, text: "" });
   const [draftNote, setDraftNote] = useState("tighten this");
   const [draftProposal, setDraftProposal] = useState<DraftProposal>();
-  const [draftSaveStatus, setDraftSaveStatus] = useState<"idle" | "dirty" | "saving" | "saved">("idle");
+  const [draftSaveStatus, setDraftSaveStatus] = useState<BlockSaveStatus>("idle");
   const [draftError, setDraftError] = useState<AppError>();
   const [decisionStatus, setDecisionStatus] = useState<"idle" | "capturing" | "captured" | "error">("idle");
   const [decisionError, setDecisionError] = useState<AppError>();
@@ -185,7 +186,7 @@ export function App({ commands = tauriCommands }: AppProps) {
     () => (selectedThesis && selectedStage === "draft" ? buildVoiceLearningLoop(inventory, selectedThesis) : undefined),
     [inventory, selectedStage, selectedThesis]
   );
-  const [voiceLearningStatus, setVoiceLearningStatus] = useState<"idle" | "saving" | "saved">("idle");
+  const [voiceLearningStatus, setVoiceLearningStatus] = useState<SaveStatus>("idle");
   const [voiceLearningError, setVoiceLearningError] = useState<AppError>();
   const [proposalUndo, setProposalUndo] = useState<{ blocks: StageBlock[]; title: string }>();
 
