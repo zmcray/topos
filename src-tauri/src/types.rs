@@ -8,6 +8,10 @@ pub struct AppSettings {
     pub last_stage: Option<String>,
     pub cicero_provider: Option<String>,
     pub cicero_model: Option<String>,
+    // Never serialized: keeps the key out of settings.json on disk and out of
+    // every IPC payload to the webview. Deserialize stays enabled so keys in
+    // pre-existing settings files load (and are dropped on next save).
+    #[serde(skip_serializing)]
     pub cicero_api_key: Option<String>,
 }
 

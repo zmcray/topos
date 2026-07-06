@@ -297,6 +297,7 @@ pub async fn run_cicero_provider(
             .arg("--no-session-persistence")
             .arg("--disallowedTools")
             .arg("*")
+            .arg("--")
             .arg(&prompt)
             .env_remove("ANTHROPIC_API_KEY")
             .env_remove("ANTHROPIC_AUTH_TOKEN")
@@ -334,7 +335,8 @@ pub async fn run_cicero_provider(
 
         let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
         let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
-        last_failure = Some(if stderr.is_empty() { stdout } else { stderr });
+        let failure = if stderr.is_empty() { stdout } else { stderr };
+        last_failure = Some(truncate_chars(&failure, 400));
     }
 
     if not_found.len() == claude_code_candidates().len() {
@@ -448,8 +450,9 @@ fn non_empty(value: String) -> Option<String> {
 }
 
 fn claude_code_candidates() -> Vec<PathBuf> {
+    // Known absolute locations first; the bare PATH lookup is last so a
+    // writable directory early on PATH cannot shadow the real binary.
     let mut candidates = vec![
-        PathBuf::from("claude"),
         PathBuf::from("/opt/homebrew/bin/claude"),
         PathBuf::from("/usr/local/bin/claude"),
     ];
@@ -460,6 +463,7 @@ fn claude_code_candidates() -> Vec<PathBuf> {
         candidates.push(home.join(".claude/local/claude"));
     }
 
+    candidates.push(PathBuf::from("claude"));
     candidates
 }
 

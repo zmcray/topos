@@ -80,7 +80,19 @@ mod tests {
         save_settings(&settings).expect("save settings");
         let loaded = load_settings().expect("load settings");
 
-        assert_eq!(loaded, settings);
+        assert_eq!(
+            loaded,
+            AppSettings {
+                cicero_api_key: None,
+                ..settings
+            }
+        );
+
+        let raw = fs::read_to_string(settings_path()).expect("read settings file");
+        assert!(
+            !raw.contains("sk-local-test"),
+            "API key must never be persisted to disk"
+        );
         env::remove_var("TOPOS_SETTINGS_PATH");
     }
 }
