@@ -16,6 +16,25 @@ pub fn save_draft_to_workspace(
     expected_modified_at: Option<u64>,
     content: &str,
 ) -> Result<WorkspaceInventory, CommandError> {
+    let root = write_draft_to_workspace(
+        workspace_root,
+        thesis_folder,
+        relative_path,
+        expected_modified_at,
+        content,
+    )?;
+    scan_workspace_root(&root)
+}
+
+// Validates and writes one markdown file, returning the canonical root so a
+// caller batching several writes can defer the (expensive) workspace scan.
+pub fn write_draft_to_workspace(
+    workspace_root: &Path,
+    thesis_folder: &str,
+    relative_path: Option<&str>,
+    expected_modified_at: Option<u64>,
+    content: &str,
+) -> Result<PathBuf, CommandError> {
     if content.len() as u64 > DEFAULT_LIMITS.max_file_bytes {
         return Err(CommandError::new(
             "DraftTooLarge",
@@ -64,7 +83,7 @@ pub fn save_draft_to_workspace(
         )
     })?;
 
-    scan_workspace_root(&root)
+    Ok(root)
 }
 
 pub fn modified_at_seconds(path: &Path) -> Result<u64, CommandError> {

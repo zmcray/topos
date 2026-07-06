@@ -8,14 +8,24 @@ use std::{
 use tauri::State;
 use tauri_plugin_dialog::DialogExt;
 
+use serde::Deserialize;
+
 use crate::{
-    decision_log::append_decision_to_workspace,
-    draft_writer::save_draft_to_workspace,
+    decision_log::{append_decision_to_workspace, write_decision_to_workspace},
+    draft_writer::{save_draft_to_workspace, write_draft_to_workspace},
     paper_scaffold::create_paper_in_workspace,
     scanner::{canonical_workspace_root, scan_workspace_root},
     settings::save_settings,
     types::{AppSettings, CiceroProviderOutput, CommandError, WorkspaceInventory},
 };
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StageArtifactWrite {
+    pub relative_path: String,
+    pub expected_modified_at: Option<u64>,
+    pub content: String,
+}
 
 const CLAUDE_CODE_PROVIDER: &str = "claude-code";
 const MAX_CICERO_PROMPT_CHARS: usize = 80_000;
@@ -160,6 +170,56 @@ pub async fn save_stage_artifact(
         expected_modified_at,
         &content,
     )
+}
+
+/// Writes several stage artifacts plus one decision entry, then scans the
+/// workspace once — a block save used to trigger a full rescan per file.
+#[tauri::command]
+pub async fn save_stage_artifacts(
+    thesis_folder: String,
+    writes: Vec<StageArtifactWrite>,
+    stage: String,
+    decision: String,
+    why: String,
+    original: Option<String>,
+    replacement: Option<String>,
+    state: State<'_, Mutex<AppSettings>>,
+) -> Result<WorkspaceInventory, CommandError> {
+    let workspace = {
+        let settings = state.lock().map_err(|_| {
+            CommandError::new("WorkspaceAccessDenied", "Could not lock app settings.")
+        })?;
+        settings.workspace_path.clone()
+    };
+
+    let Some(workspace) = workspace else {
+        return Err(CommandError::new(
+            "WorkspaceAccessDenied",
+            "No workspace has been selected.",
+        ));
+    };
+
+    let workspace = PathBuf::from(workspace);
+    for write in &writes {
+        write_draft_to_workspace(
+            &workspace,
+            &thesis_folder,
+            Some(write.relative_path.as_str()),
+            write.expected_modified_at,
+            &write.content,
+        )?;
+    }
+
+    let root = write_decision_to_workspace(
+        &workspace,
+        &thesis_folder,
+        &stage,
+        &decision,
+        &why,
+        original.as_deref(),
+        replacement.as_deref(),
+    )?;
+    scan_workspace_root(&root)
 }
 
 #[tauri::command]

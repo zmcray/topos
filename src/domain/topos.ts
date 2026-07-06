@@ -305,6 +305,26 @@ function buildThesis(folder: string, files: WorkspaceFile[]): Thesis {
 
 function applyStageReviewState(stageArtifacts: StageArtifact[]) {
   const byStage = new Map(stageArtifacts.map((artifact) => [artifact.stage, artifact]));
+  // A stage like premise is upstream of up to seven others; tokenize each
+  // artifact's content once per pass instead of once per dependency pair.
+  const termsCache = new Map<StageKey, Set<string>>();
+  const targetsCache = new Map<StageKey, ReviewTarget[]>();
+  const upstreamTermsFor = (artifact: StageArtifact): Set<string> => {
+    let terms = termsCache.get(artifact.stage);
+    if (!terms) {
+      terms = extractSemanticTerms([artifact.title, artifact.content].filter(Boolean).join(" "));
+      termsCache.set(artifact.stage, terms);
+    }
+    return terms;
+  };
+  const targetsFor = (artifact: StageArtifact): ReviewTarget[] => {
+    let targets = targetsCache.get(artifact.stage);
+    if (!targets) {
+      targets = extractReviewTargets(artifact);
+      targetsCache.set(artifact.stage, targets);
+    }
+    return targets;
+  };
 
   for (const artifact of stageArtifacts) {
     if (!artifact.exists) {
@@ -328,7 +348,7 @@ function applyStageReviewState(stageArtifacts: StageArtifact[]) {
           upstreamLabel: upstream.label,
           upstreamModifiedAt: upstream.modifiedAt,
           downstreamModifiedAt,
-          impacts: deriveSemanticImpacts(upstream, artifact),
+          impacts: deriveSemanticImpacts(upstreamTermsFor(upstream), targetsFor(artifact)),
           ...(upstream.relativePath ? { upstreamPath: upstream.relativePath } : {}),
           ...(artifact.relativePath ? { downstreamPath: artifact.relativePath } : {})
         }
@@ -347,11 +367,10 @@ interface ReviewTarget {
   content: string;
 }
 
-function deriveSemanticImpacts(upstream: StageArtifact, downstream: StageArtifact): StageReviewImpact[] {
-  const upstreamTerms = extractSemanticTerms([upstream.title, upstream.content].filter(Boolean).join(" "));
+function deriveSemanticImpacts(upstreamTerms: Set<string>, targets: ReviewTarget[]): StageReviewImpact[] {
   if (upstreamTerms.size < 3) return [];
 
-  const scored = extractReviewTargets(downstream)
+  const scored = targets
     .map((target) => {
       const targetTerms = extractSemanticTerms([target.targetLabel, target.content].join(" "));
       const matchedTerms = [...targetTerms].filter((term) => upstreamTerms.has(term));
@@ -615,7 +634,13 @@ export function extractHeadings(content: string): Heading[] {
 }
 
 function extractTitle(content: string): string | undefined {
-  return extractHeadings(content).find((heading) => heading.level === 1)?.text;
+  // Early exit on the first H1 — this runs per stage-match comparison, so
+  // mapping every line of a large file is measurable at scan scale.
+  for (const line of content.split(/\r?\n/)) {
+    const match = /^#\s+(.+)$/.exec(line.trim());
+    if (match) return match[1].trim();
+  }
+  return undefined;
 }
 
 function extractSectionSnippet(content: string, keywords: string[]): string | undefined {

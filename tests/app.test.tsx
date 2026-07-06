@@ -236,7 +236,7 @@ describe("App", () => {
           file("operator/spine.md", "# Spine\n\nBecause chain.", 41)
         ])
       ),
-      saveStageArtifact: vi
+      saveStageArtifacts: vi
         .fn()
         .mockRejectedValue({ code: "DraftWriteConflict", message: "The file changed on disk." })
     });
@@ -685,6 +685,7 @@ describe("App", () => {
     expect(screen.queryByText("Learned voice")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Apply voice learning" })).not.toBeInTheDocument();
     expect(fakeCommands.saveStageArtifact).not.toHaveBeenCalled();
+    expect(fakeCommands.saveStageArtifacts).not.toHaveBeenCalled();
   });
 
   it("keeps eval focused on the runner without a side rail", async () => {
@@ -827,8 +828,7 @@ describe("App", () => {
         lastStage: "premise"
       }),
       scanWorkspace: vi.fn().mockResolvedValue(initial),
-      saveStageArtifact: vi.fn().mockResolvedValue(saved),
-      appendDecision: vi.fn().mockResolvedValue(saved)
+      saveStageArtifacts: vi.fn().mockResolvedValue(saved)
     });
 
     render(<App commands={fakeCommands} />);
@@ -842,20 +842,21 @@ describe("App", () => {
     fireEvent.click(within(premise).getByRole("button", { name: "Save premise" }));
 
     await waitFor(() =>
-      expect(fakeCommands.saveStageArtifact).toHaveBeenCalledWith(
+      expect(fakeCommands.saveStageArtifacts).toHaveBeenCalledWith(
         "workspace-thesis",
-        "workspace-thesis/premise.md",
+        expect.arrayContaining([
+          expect.objectContaining({
+            relativePath: "workspace-thesis/premise.md",
+            expectedModifiedAt: undefined,
+            content: expect.stringContaining("AI-native operators win because they compress judgment loops.")
+          })
+        ]),
+        "blocks",
+        "Landed premise.",
+        "The one-to-two sentence argument was saved in Topos.",
         undefined,
-        expect.stringContaining("AI-native operators win because they compress judgment loops.")
+        "AI-native operators win because they compress judgment loops."
       )
-    );
-    expect(fakeCommands.appendDecision).toHaveBeenCalledWith(
-      "workspace-thesis",
-      "blocks",
-      "Landed premise.",
-      "The one-to-two sentence argument was saved in Topos.",
-      undefined,
-      "AI-native operators win because they compress judgment loops."
     );
   });
 
@@ -886,8 +887,7 @@ describe("App", () => {
       runCiceroProvider: vi.fn().mockResolvedValue({
         text: "Claude Code says: promote the strongest mechanism."
       }),
-      saveStageArtifact: vi.fn().mockResolvedValue(saved),
-      appendDecision: vi.fn().mockResolvedValue(saved)
+      saveStageArtifacts: vi.fn().mockResolvedValue(saved)
     });
 
     render(<App commands={fakeCommands} />);
@@ -912,22 +912,25 @@ describe("App", () => {
     await waitFor(() => expect(acceptButton).not.toBeDisabled());
     fireEvent.click(acceptButton);
 
-    await waitFor(() => expect(fakeCommands.saveStageArtifact).toHaveBeenCalled());
-    expect(fakeCommands.appendDecision).toHaveBeenCalledWith(
-      "workspace-thesis",
-      "blocks",
-      expect.stringContaining("Accepted Cicero proposal"),
-      expect.any(String),
-      expect.stringContaining("[Capture / context"),
-      expect.stringContaining("[Capture / evidence")
+    await waitFor(() =>
+      expect(fakeCommands.saveStageArtifacts).toHaveBeenCalledWith(
+        "workspace-thesis",
+        expect.any(Array),
+        "blocks",
+        expect.stringContaining("Accepted Cicero proposal"),
+        expect.any(String),
+        expect.stringContaining("[Capture / context"),
+        expect.stringContaining("[Capture / evidence")
+      )
     );
 
     const undoButton = await screen.findByRole("button", { name: "Undo" });
     fireEvent.click(undoButton);
 
     await waitFor(() =>
-      expect(fakeCommands.appendDecision).toHaveBeenCalledWith(
+      expect(fakeCommands.saveStageArtifacts).toHaveBeenCalledWith(
         "workspace-thesis",
+        expect.any(Array),
         "blocks",
         expect.stringContaining("Undid Cicero proposal"),
         expect.any(String),
@@ -1029,6 +1032,7 @@ function commands(overrides: Partial<ToposCommands> = {}): ToposCommands {
     createPaper: vi.fn().mockRejectedValue(new Error("not configured")),
     saveDraft: vi.fn().mockRejectedValue(new Error("not configured")),
     saveStageArtifact: vi.fn().mockRejectedValue(new Error("not configured")),
+    saveStageArtifacts: vi.fn().mockRejectedValue(new Error("not configured")),
     appendDecision: vi.fn().mockRejectedValue(new Error("not configured")),
     loadAppState: vi.fn().mockResolvedValue({}),
     saveSelection: vi.fn().mockResolvedValue({}),

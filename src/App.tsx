@@ -8,7 +8,7 @@ import {
   RotateCcw,
   Settings
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
 
 import {
   appendCaptureEntry,
@@ -120,7 +120,10 @@ export function App({ commands = tauriCommands }: AppProps) {
   );
   const selectedThesis = workspace.theses.find((thesis) => thesis.id === selectedThesisId);
   const activeStage = selectedThesis?.stageArtifacts.find((artifact) => artifact.stage === selectedStage);
-  const ciceroContext = selectedThesis ? buildCiceroStageContext(selectedThesis, selectedStage) : undefined;
+  const ciceroContext = useMemo(
+    () => (selectedThesis ? buildCiceroStageContext(selectedThesis, selectedStage) : undefined),
+    [selectedStage, selectedThesis]
+  );
   const derivedBlockWorkspace = useMemo(() => (selectedThesis ? buildBlockWorkspace(selectedThesis) : undefined), [selectedThesis]);
   const blockWorkspace = useMemo(
     () =>
@@ -138,7 +141,10 @@ export function App({ commands = tauriCommands }: AppProps) {
       }),
     [ciceroApiKey, ciceroModel, ciceroProvider]
   );
-  const draftCanvasState = selectedThesis ? buildDraftCanvasState(selectedThesis, workspace.workspacePath) : undefined;
+  const draftCanvasState = useMemo(
+    () => (selectedThesis ? buildDraftCanvasState(selectedThesis, workspace.workspacePath) : undefined),
+    [selectedThesis, workspace.workspacePath]
+  );
   const persistedDraftText = selectedThesis?.stageArtifacts.find((artifact) => artifact.stage === "draft")?.content ?? "";
   const [draftText, setDraftText] = useState("");
   const [draftSelection, setDraftSelection] = useState<DraftSelection>({ from: 0, to: 0, text: "" });
@@ -149,20 +155,23 @@ export function App({ commands = tauriCommands }: AppProps) {
   const [decisionStatus, setDecisionStatus] = useState<"idle" | "capturing" | "captured" | "error">("idle");
   const [decisionError, setDecisionError] = useState<AppError>();
   const draftLoadKey = `${selectedThesis?.id ?? "none"}:${selectedStage}:${draftCanvasState?.relativePath ?? "new"}`;
+  // Deferring the draft text keeps rule scanning and eval scoring off the
+  // per-keystroke render path; React catches the derived work up when idle.
+  const deferredDraftText = useDeferredValue(draftText);
   const voiceRulesHarness = useMemo(
-    () => buildVoiceRulesHarness(inventory, selectedStage === "draft" ? draftText : persistedDraftText),
-    [draftText, inventory, persistedDraftText, selectedStage]
+    () => buildVoiceRulesHarness(inventory, selectedStage === "draft" ? deferredDraftText : persistedDraftText),
+    [deferredDraftText, inventory, persistedDraftText, selectedStage]
   );
   const evalRun = useMemo(
     () =>
-      selectedThesis
+      selectedThesis && selectedStage === "eval"
         ? buildEvalRun({
             thesis: selectedThesis,
             voiceRulesHarness,
             workspaceFiles: inventory.files
           })
         : undefined,
-    [inventory.files, selectedThesis, voiceRulesHarness]
+    [inventory.files, selectedStage, selectedThesis, voiceRulesHarness]
   );
   const researchAutomation = useMemo(
     () => (selectedThesis && isResearchAutomationStage(selectedStage) ? buildResearchAutomation(selectedThesis) : undefined),
@@ -247,7 +256,11 @@ export function App({ commands = tauriCommands }: AppProps) {
   useEffect(() => {
     const nextBlocks = derivedBlockWorkspace?.blocks ?? [];
     setEditableBlocks(nextBlocks);
-    setSelectedBlockId(nextBlocks[0]?.id);
+    // Rescans after saves land here too; keep the writer's block selection
+    // instead of snapping back to the first block.
+    setSelectedBlockId((current) =>
+      current && nextBlocks.some((block) => block.id === current) ? current : nextBlocks[0]?.id
+    );
     setBlockSaveStatus("idle");
     setBlockSaveError(undefined);
     setCiceroProposals([]);
@@ -534,11 +547,19 @@ export function App({ commands = tauriCommands }: AppProps) {
     setBlockSaveError(undefined);
     try {
       const writes = buildCanonicalStageWrites(selectedThesis, blocks);
-      let nextInventory = inventory;
-      for (const write of writes) {
-        nextInventory = await commands.saveStageArtifact(selectedThesis.folder, write.relativePath, write.expectedModifiedAt, write.content);
-      }
-      nextInventory = await commands.appendDecision(selectedThesis.folder, "blocks", decision, why, edit?.original, edit?.replacement);
+      const nextInventory = await commands.saveStageArtifacts(
+        selectedThesis.folder,
+        writes.map((write) => ({
+          relativePath: write.relativePath,
+          expectedModifiedAt: write.expectedModifiedAt,
+          content: write.content
+        })),
+        "blocks",
+        decision,
+        why,
+        edit?.original,
+        edit?.replacement
+      );
       setInventory(nextInventory);
       setEditableBlocks(blocks);
       setBlockSaveStatus("saved");

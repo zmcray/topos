@@ -21,6 +21,7 @@ pub fn run() {
             commands::create_paper,
             commands::save_draft,
             commands::save_stage_artifact,
+            commands::save_stage_artifacts,
             commands::append_decision,
             commands::load_app_state,
             commands::save_selection,
