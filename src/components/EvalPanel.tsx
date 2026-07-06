@@ -1,8 +1,8 @@
-import { AlertTriangle, Check, Gauge } from "lucide-react";
+import { AlertTriangle, Check, Gauge, PenLine } from "lucide-react";
 
 import type { EvalRun } from "../domain/evaluation";
 
-export function EvalStagePanel({ run }: { run: EvalRun }) {
+export function EvalStagePanel({ run, onWorkRepair }: { run: EvalRun; onWorkRepair(repair: string): void }) {
   const failedAssertions = run.assertions.filter((assertion) => assertion.status === "fail").length;
   return (
     <section className={`reader eval-runner ${run.status}`} aria-label="Eval runner">
@@ -87,7 +87,13 @@ export function EvalStagePanel({ run }: { run: EvalRun }) {
         {run.repairs.length ? (
           <ol className="repair-list">
             {run.repairs.map((repair) => (
-              <li key={repair}>{repair}</li>
+              <li key={repair}>
+                <span>{repair}</span>
+                <button type="button" onClick={() => onWorkRepair(repair)}>
+                  <PenLine size={13} />
+                  Work in Draft
+                </button>
+              </li>
             ))}
           </ol>
         ) : (

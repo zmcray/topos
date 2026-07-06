@@ -319,6 +319,67 @@ describe("App", () => {
     expect(within(trail).getByText(/really very important/)).toBeInTheDocument();
   });
 
+  it("shows what changed upstream when a snapshot exists for a stale stage", async () => {
+    const staleInventory = inventoryWithFiles([
+      file("operator/premise.md", "# Premise\n\n## Thesis Sentence\n\nOperators win.", 10),
+      file("operator/spine.md", "# Spine\n\n## Because Chain\n\nCadence compounds judgment now.", 50),
+      file("operator/beats.md", "# Beats\n\n- Beat one", 20)
+    ]);
+    // Snapshot of spine as it looked when beats was last reviewed — the
+    // Because Chain body differs from the current spine content above.
+    const oldSpineSections = JSON.stringify({
+      operator: {
+        beats: {
+          spine: [
+            { heading: "Introduction", hash: "x", snippet: "" },
+            { heading: "Because Chain", hash: "stale-hash", snippet: "Cadence compounds." }
+          ]
+        }
+      }
+    });
+    const fakeCommands = commands({
+      loadAppState: vi.fn().mockResolvedValue({
+        workspacePath: "/tmp/topos",
+        lastThesisId: "operator",
+        lastStage: "beats"
+      }),
+      loadReviewState: vi.fn().mockResolvedValue(oldSpineSections),
+      scanWorkspace: vi.fn().mockResolvedValue(staleInventory)
+    });
+
+    render(<App commands={fakeCommands} />);
+
+    expect(await screen.findByText("What changed")).toBeInTheDocument();
+    expect(screen.getByText(/Spine: .*"Because Chain" changed/)).toBeInTheDocument();
+  });
+
+  it("snapshots upstream sections when a stage is marked reviewed", async () => {
+    const beatsContent = "# Beats\n\n- Beat one";
+    const staleInventory = inventoryWithFiles([
+      file("operator/premise.md", "# Premise\n\n## Thesis Sentence\n\nOperators win.", 10),
+      file("operator/spine.md", "# Spine\n\n## Because Chain\n\nCadence compounds.", 50),
+      file("operator/beats.md", beatsContent, 20)
+    ]);
+    const fakeCommands = commands({
+      loadAppState: vi.fn().mockResolvedValue({
+        workspacePath: "/tmp/topos",
+        lastThesisId: "operator",
+        lastStage: "beats"
+      }),
+      scanWorkspace: vi.fn().mockResolvedValue(staleInventory),
+      saveStageArtifact: vi.fn().mockResolvedValue(staleInventory)
+    });
+
+    render(<App commands={fakeCommands} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Mark reviewed" }));
+
+    await waitFor(() => expect(fakeCommands.saveReviewState).toHaveBeenCalled());
+    const persisted = JSON.parse(vi.mocked(fakeCommands.saveReviewState).mock.calls[0][0]);
+    expect(persisted.operator.beats.spine.map((section: { heading: string }) => section.heading)).toContain("Because Chain");
+    expect(persisted.operator.beats.premise).toBeDefined();
+  });
+
   it("resolves a needs-review stage by re-saving it unchanged through Mark reviewed", async () => {
     const beatsContent = "# Beats\n\n- AI compresses handoff latency";
     const staleInventory = inventoryWithFiles([
@@ -688,6 +749,36 @@ describe("App", () => {
     expect(fakeCommands.saveStageArtifacts).not.toHaveBeenCalled();
   });
 
+  it("jumps from an eval repair into the draft canvas with the repair loaded", async () => {
+    const fakeCommands = commands({
+      loadAppState: vi.fn().mockResolvedValue({
+        workspacePath: "/tmp/topos",
+        lastThesisId: "workspace-thesis",
+        lastStage: "eval"
+      }),
+      scanWorkspace: vi.fn().mockResolvedValue(
+        inventoryWithFiles([
+          file("workspace-thesis/draft.md", "# Draft\n\nThis is a seamless draft.", 42),
+          file("workspace-thesis/eval.md", "# Eval\n\nPending."),
+          file("00_Context/voice-and-style.md", "# Voice\n\n- Never use \"seamless\".")
+        ])
+      )
+    });
+
+    render(<App commands={fakeCommands} />);
+
+    const evalRunner = await screen.findByRole("region", { name: "Eval runner" });
+    const workButtons = within(evalRunner).getAllByRole("button", { name: "Work in Draft" });
+    expect(workButtons.length).toBeGreaterThan(0);
+    fireEvent.click(workButtons[0]);
+
+    expect(await screen.findByLabelText("Draft markdown")).toBeInTheDocument();
+    expect(screen.getByText(/Working repair:/)).toBeInTheDocument();
+    const noteInput = screen.getByLabelText("Note") as HTMLInputElement;
+    expect(noteInput.value.length).toBeGreaterThan(10);
+    expect(noteInput.value).not.toBe("tighten this");
+  });
+
   it("keeps eval focused on the runner without a side rail", async () => {
     const fakeCommands = commands({
       loadAppState: vi.fn().mockResolvedValue({
@@ -941,6 +1032,104 @@ describe("App", () => {
     await waitFor(() => expect(screen.queryByRole("button", { name: "Undo" })).not.toBeInTheDocument());
   });
 
+  it("restores unsaved draft edits from the previous session when the disk draft is unchanged", async () => {
+    const diskDraft = "# Draft\n\nOperators win.";
+    const unsaved = "# Draft\n\nOperators win because cadence compounds mid-sentence";
+    const fakeCommands = commands({
+      loadAppState: vi.fn().mockResolvedValue({
+        workspacePath: "/tmp/topos",
+        lastThesisId: "operator",
+        lastStage: "draft"
+      }),
+      loadSessionState: vi.fn().mockResolvedValue(
+        JSON.stringify({
+          operator: {
+            draft: { text: unsaved, selection: { from: 5, to: 5 }, scrollTop: 120, baseModifiedAt: 42 }
+          }
+        })
+      ),
+      scanWorkspace: vi.fn().mockResolvedValue(
+        inventoryWithFiles([
+          file("operator/premise.md", "# Premise\n\n## Thesis Sentence\n\nOperators win.", 40),
+          file("operator/draft.md", diskDraft, 42)
+        ])
+      )
+    });
+
+    render(<App commands={fakeCommands} />);
+
+    const editor = (await screen.findByLabelText("Draft markdown")) as HTMLTextAreaElement;
+    await waitFor(() => expect(editor.value).toBe(unsaved));
+    expect(screen.getByText("Unsaved")).toBeInTheDocument();
+  });
+
+  it("discards a stale draft session when the file changed on disk since", async () => {
+    const diskDraft = "# Draft\n\nOperators win, revised externally.";
+    const fakeCommands = commands({
+      loadAppState: vi.fn().mockResolvedValue({
+        workspacePath: "/tmp/topos",
+        lastThesisId: "operator",
+        lastStage: "draft"
+      }),
+      loadSessionState: vi.fn().mockResolvedValue(
+        JSON.stringify({
+          operator: {
+            draft: { text: "old unsaved text", selection: { from: 0, to: 0 }, scrollTop: 0, baseModifiedAt: 10 }
+          }
+        })
+      ),
+      scanWorkspace: vi.fn().mockResolvedValue(
+        inventoryWithFiles([
+          file("operator/premise.md", "# Premise\n\n## Thesis Sentence\n\nOperators win.", 40),
+          file("operator/draft.md", diskDraft, 42)
+        ])
+      )
+    });
+
+    render(<App commands={fakeCommands} />);
+
+    const editor = (await screen.findByLabelText("Draft markdown")) as HTMLTextAreaElement;
+    await waitFor(() => expect(editor.value).toBe(diskDraft));
+    expect(screen.queryByText("Unsaved")).not.toBeInTheDocument();
+  });
+
+  it("persists Cicero exchanges to the thesis-local chat log", async () => {
+    const initial = inventoryWithFiles([
+      file("workspace-thesis/capture.md", "# Capture\n\nA loose thought about operating cadence.", 42),
+      file("workspace-thesis/spine.md", "# Spine\n\n## Because Chain\n\nCadence compounds judgment.", 43)
+    ]);
+    const fakeCommands = commands({
+      loadAppState: vi.fn().mockResolvedValue({
+        workspacePath: "/tmp/topos",
+        lastThesisId: "workspace-thesis",
+        lastStage: "spine",
+        ciceroProvider: "claude-code",
+        ciceroModel: "sonnet"
+      }),
+      scanWorkspace: vi.fn().mockResolvedValue(initial),
+      runCiceroProvider: vi.fn().mockResolvedValue({ text: "Name the mechanism plainly." }),
+      saveStageArtifact: vi.fn().mockResolvedValue(initial)
+    });
+
+    render(<App commands={fakeCommands} />);
+
+    const spine = await screen.findByRole("region", { name: "Spine workspace" });
+    fireEvent.change(within(spine).getByLabelText("Spine note"), { target: { value: "Pressure-test the because chain." } });
+    fireEvent.click(within(spine).getByRole("button", { name: "Ask Cicero" }));
+
+    await waitFor(() =>
+      expect(fakeCommands.saveStageArtifact).toHaveBeenCalledWith(
+        "workspace-thesis",
+        "workspace-thesis/cicero-chat.md",
+        undefined,
+        expect.stringContaining("You: Pressure-test the because chain.")
+      )
+    );
+    const logged = vi.mocked(fakeCommands.saveStageArtifact).mock.calls[0][3];
+    expect(logged).toContain("Cicero: Name the mechanism plainly.");
+    expect(logged).toContain("- Spine");
+  });
+
   it("uses Claude Code provider without requiring an API key", async () => {
     const initial = inventoryWithFiles([
       file("workspace-thesis/capture.md", "# Capture\n\nA loose thought about operating cadence.", 42),
@@ -1035,6 +1224,10 @@ function commands(overrides: Partial<ToposCommands> = {}): ToposCommands {
     saveStageArtifacts: vi.fn().mockRejectedValue(new Error("not configured")),
     appendDecision: vi.fn().mockRejectedValue(new Error("not configured")),
     loadAppState: vi.fn().mockResolvedValue({}),
+    loadReviewState: vi.fn().mockResolvedValue("{}"),
+    saveReviewState: vi.fn().mockResolvedValue(undefined),
+    loadSessionState: vi.fn().mockResolvedValue("{}"),
+    saveSessionState: vi.fn().mockResolvedValue(undefined),
     saveSelection: vi.fn().mockResolvedValue({}),
     saveAgentSettings: vi.fn().mockResolvedValue({}),
     runCiceroProvider: vi.fn().mockResolvedValue({ text: "Local Cicero preview." }),

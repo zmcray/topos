@@ -41,12 +41,18 @@ export interface CiceroActionProposal {
   content?: string;
 }
 
+export interface CiceroHistoryTurn {
+  role: "user" | "cicero";
+  text: string;
+}
+
 export interface CiceroTurnInput {
   thesis: Thesis;
   workspace: BlockWorkspace;
   context: CiceroStageContext;
   corpusFewShots?: CorpusFewShotContext;
   selectedBlockId?: string;
+  history?: CiceroHistoryTurn[];
   message: string;
 }
 
@@ -159,9 +165,27 @@ export function buildCiceroProviderPrompt(input: CiceroTurnInput): string {
     "Few-shot corpus:",
     input.corpusFewShots?.available ? input.corpusFewShots.promptBullets.join("\n") : "- No approved examples available yet.",
     "",
+    "Conversation so far (this stage):",
+    formatHistory(input.history),
+    "",
     "User prompt:",
     input.message.trim() || "No prompt supplied."
   ].join("\n");
+}
+
+const MAX_HISTORY_TURNS = 8;
+const MAX_HISTORY_TURN_CHARS = 600;
+
+function formatHistory(history: CiceroHistoryTurn[] | undefined): string {
+  const recent = (history ?? []).filter((turn) => turn.text.trim()).slice(-MAX_HISTORY_TURNS);
+  if (!recent.length) return "- No prior turns.";
+  return recent
+    .map((turn) => {
+      const text = turn.text.replace(/\s+/g, " ").trim();
+      const clipped = text.length > MAX_HISTORY_TURN_CHARS ? `${text.slice(0, MAX_HISTORY_TURN_CHARS)}...` : text;
+      return `${turn.role === "user" ? "You" : "Cicero"}: ${clipped}`;
+    })
+    .join("\n");
 }
 
 function corpusLine(corpusFewShots: CorpusFewShotContext | undefined): string {

@@ -10,8 +10,11 @@ interface MarkdownEditorProps {
   value: string;
   disabled?: boolean;
   ariaLabel: string;
+  restoreSelection?: { from: number; to: number };
+  restoreScrollTop?: number;
   onChange(value: string): void;
   onSelectionChange(selection: DraftSelection): void;
+  onScrollTopChange?(scrollTop: number): void;
 }
 
 const editorTheme = EditorView.theme({
@@ -54,18 +57,25 @@ export function MarkdownEditor({
   value,
   disabled = false,
   ariaLabel,
+  restoreSelection,
+  restoreScrollTop,
   onChange,
-  onSelectionChange
+  onSelectionChange,
+  onScrollTopChange
 }: MarkdownEditorProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
   const onChangeRef = useRef(onChange);
   const onSelectionChangeRef = useRef(onSelectionChange);
+  const onScrollTopChangeRef = useRef(onScrollTopChange);
+  const restoreRef = useRef({ selection: restoreSelection, scrollTop: restoreScrollTop });
   const lastValueRef = useRef(value);
   const isTestRuntime = typeof navigator !== "undefined" && /jsdom/i.test(navigator.userAgent);
 
   onChangeRef.current = onChange;
   onSelectionChangeRef.current = onSelectionChange;
+  onScrollTopChangeRef.current = onScrollTopChange;
+  restoreRef.current = { selection: restoreSelection, scrollTop: restoreScrollTop };
 
   const extensions = useMemo(
     () => [
@@ -105,7 +115,26 @@ export function MarkdownEditor({
     viewRef.current = view;
     lastValueRef.current = value;
 
+    const { selection, scrollTop } = restoreRef.current;
+    if (selection) {
+      const anchor = Math.min(selection.from, view.state.doc.length);
+      const head = Math.min(selection.to, view.state.doc.length);
+      view.dispatch({
+        selection: { anchor, head },
+        effects: EditorView.scrollIntoView(anchor)
+      });
+    }
+    if (scrollTop !== undefined) {
+      requestAnimationFrame(() => {
+        view.scrollDOM.scrollTop = scrollTop;
+      });
+    }
+
+    const handleScroll = () => onScrollTopChangeRef.current?.(view.scrollDOM.scrollTop);
+    view.scrollDOM.addEventListener("scroll", handleScroll, { passive: true });
+
     return () => {
+      view.scrollDOM.removeEventListener("scroll", handleScroll);
       view.destroy();
       viewRef.current = null;
     };

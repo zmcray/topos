@@ -40,6 +40,10 @@ export interface ToposCommands {
     replacement?: string
   ): Promise<WorkspaceInventory>;
   loadAppState(): Promise<AppState>;
+  loadReviewState(): Promise<string>;
+  saveReviewState(raw: string): Promise<void>;
+  loadSessionState(): Promise<string>;
+  saveSessionState(raw: string): Promise<void>;
   saveSelection(thesisId?: string, stage?: string): Promise<AppState>;
   saveAgentSettings(provider: string, model: string, apiKey: string): Promise<AppState>;
   runCiceroProvider(provider: string, model: string, prompt: string): Promise<CiceroProviderOutput>;
@@ -98,6 +102,22 @@ export const tauriCommands: ToposCommands = {
       original,
       replacement
     }),
+  loadReviewState: async () => {
+    if (!isTauriRuntime()) return "{}";
+    return invoke<string>("load_review_state");
+  },
+  saveReviewState: async (raw: string) => {
+    if (!isTauriRuntime()) return;
+    await invoke("save_review_state", { raw });
+  },
+  loadSessionState: async () => {
+    if (!isTauriRuntime()) return "{}";
+    return invoke<string>("load_session_state");
+  },
+  saveSessionState: async (raw: string) => {
+    if (!isTauriRuntime()) return;
+    await invoke("save_session_state", { raw });
+  },
   loadAppState: async () => {
     if (!isTauriRuntime()) return {};
     return invoke<AppState>("load_app_state");

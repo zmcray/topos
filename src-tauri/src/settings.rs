@@ -25,6 +25,61 @@ pub fn save_settings(settings: &AppSettings) -> io::Result<()> {
     fs::write(path, raw)
 }
 
+const MAX_JSON_STATE_BYTES: usize = 2 * 1024 * 1024;
+
+pub fn load_review_state() -> String {
+    load_json_state(&review_state_path())
+}
+
+pub fn save_review_state(raw: &str) -> io::Result<()> {
+    save_json_state(&review_state_path(), raw)
+}
+
+pub fn load_session_state() -> String {
+    load_json_state(&session_state_path())
+}
+
+pub fn save_session_state(raw: &str) -> io::Result<()> {
+    save_json_state(&session_state_path(), raw)
+}
+
+fn load_json_state(path: &Path) -> String {
+    fs::read_to_string(path).unwrap_or_else(|_| "{}".to_string())
+}
+
+fn save_json_state(path: &Path, raw: &str) -> io::Result<()> {
+    if raw.len() > MAX_JSON_STATE_BYTES {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "State payload exceeds the 2 MB limit.",
+        ));
+    }
+    // Opaque JSON only — parse to reject arbitrary payloads without owning the schema.
+    serde_json::from_str::<serde_json::Value>(raw)
+        .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))?;
+
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    fs::write(path, raw)
+}
+
+pub fn review_state_path() -> PathBuf {
+    if let Ok(path) = env::var("TOPOS_REVIEW_STATE_PATH") {
+        return PathBuf::from(path);
+    }
+
+    app_config_dir().join("review-state.json")
+}
+
+pub fn session_state_path() -> PathBuf {
+    if let Ok(path) = env::var("TOPOS_SESSION_STATE_PATH") {
+        return PathBuf::from(path);
+    }
+
+    app_config_dir().join("session-state.json")
+}
+
 pub fn settings_path() -> PathBuf {
     if let Ok(path) = env::var("TOPOS_SETTINGS_PATH") {
         return PathBuf::from(path);

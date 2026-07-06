@@ -124,6 +124,10 @@ const STAGE_REVIEW_DEPENDENCIES: Partial<Record<StageKey, StageKey[]>> = {
   "signed-off": ["premise", "spine", "beats", "proof", "research", "draft", "eval"]
 };
 
+export function upstreamStagesFor(stage: StageKey): StageKey[] {
+  return STAGE_REVIEW_DEPENDENCIES[stage] ?? [];
+}
+
 const MISSING_REVIEW_STATE: StageReviewState = { status: "missing", reasons: [] };
 const CURRENT_REVIEW_STATE: StageReviewState = { status: "current", reasons: [] };
 
@@ -237,6 +241,7 @@ function buildThesis(folder: string, files: WorkspaceFile[]): Thesis {
   const matchedStageFileIds = new Set<string>();
 
   for (const file of files) {
+    if (isDecisionFile(file) || isCiceroChatFile(file)) continue;
     const stage = matchStage(file);
     if (!stage) continue;
 
@@ -273,7 +278,7 @@ function buildThesis(folder: string, files: WorkspaceFile[]): Thesis {
   const currentStage = deriveCurrentStage(completedStages);
   const title = deriveThesisTitle(folder, files);
   const intakeArtifacts = files
-    .filter((file) => !matchedStageFileIds.has(file.id) && !isDecisionFile(file))
+    .filter((file) => !matchedStageFileIds.has(file.id) && !isDecisionFile(file) && !isCiceroChatFile(file))
     .map((file): StageArtifact => {
       const title = extractTitle(file.content) ?? readableName(stripExtension(file.name));
       return {
@@ -517,6 +522,10 @@ function extractSemanticTerms(value: string): Set<string> {
 
 function isDecisionFile(file: WorkspaceFile): boolean {
   return file.name.toLowerCase() === "decisions.md";
+}
+
+function isCiceroChatFile(file: WorkspaceFile): boolean {
+  return file.name.toLowerCase() === "cicero-chat.md";
 }
 
 // An explicit `stage:` in YAML frontmatter beats any filename inference, so a

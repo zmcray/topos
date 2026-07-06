@@ -8,7 +8,7 @@ import {
   RotateCcw,
   Settings
 } from "lucide-react";
-import { useDeferredValue, useEffect, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   appendCaptureEntry,
@@ -48,6 +48,12 @@ import {
 } from "./domain/blocks";
 import { buildCiceroStageContext } from "./domain/cicero";
 import {
+  appendChatExchange,
+  chatHistoryForStage,
+  ciceroChatRelativePath,
+  parseCiceroChatLog
+} from "./domain/cicero-chat";
+import {
   CICERO_CLAUDE_CODE_DEFAULT_MODEL,
   CICERO_CLAUDE_CODE_PROVIDER,
   applyCiceroActionProposal,
@@ -70,7 +76,15 @@ import {
 import { buildEvalRun } from "./domain/evaluation";
 import { buildVoiceLearningLoop, buildVoiceLearningWrite, buildVoiceRulesHarness } from "./domain/rules";
 import { buildResearchAutomation } from "./domain/research";
-import { STAGE_LABELS, STAGES, type StageKey, type Thesis, parseWorkspaceInventory } from "./domain/topos";
+import {
+  diffReviewSections,
+  extractReviewSections,
+  parseReviewState,
+  type ReviewSection,
+  type ReviewState
+} from "./domain/review-diff";
+import { parseSessionState, restorableDraftSession, withDraftSession, type SessionState } from "./domain/session-state";
+import { STAGE_LABELS, STAGES, upstreamStagesFor, type StageKey, type Thesis, parseWorkspaceInventory } from "./domain/topos";
 import type { AppState, WorkspaceInventory } from "./domain/scan";
 import { type ToposCommands, tauriCommands } from "./tauri";
 
@@ -88,6 +102,9 @@ export function App({ commands = tauriCommands }: AppProps) {
   const [selectedStage, setSelectedStage] = useState<StageKey>("capture");
   const [railStageFilter, setRailStageFilter] = useState<StageKey | "all">("all");
   const [stageNotice, setStageNotice] = useState<{ requested: StageKey; fallback: StageKey }>();
+  const [reviewState, setReviewState] = useState<ReviewState>({});
+  const sessionStateRef = useRef<SessionState>({});
+  const [sessionReady, setSessionReady] = useState(false);
   const [isRailCollapsed, setIsRailCollapsed] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<AppError>();
@@ -101,6 +118,8 @@ export function App({ commands = tauriCommands }: AppProps) {
   const [ciceroSettingsStatus, setCiceroSettingsStatus] = useState<SaveStatus>("idle");
   const [ciceroSettingsError, setCiceroSettingsError] = useState<AppError>();
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const chatThreadCache = useRef(new Map<string, ChatMessage[]>());
+  const chatThreadKey = useRef<string | undefined>(undefined);
   const [ciceroProposals, setCiceroProposals] = useState<CiceroActionProposal[]>([]);
   const [ciceroError, setCiceroError] = useState<AppError>();
   const [isCiceroStreaming, setIsCiceroStreaming] = useState(false);
@@ -155,6 +174,8 @@ export function App({ commands = tauriCommands }: AppProps) {
   const [draftError, setDraftError] = useState<AppError>();
   const [decisionStatus, setDecisionStatus] = useState<"idle" | "capturing" | "captured" | "error">("idle");
   const [decisionError, setDecisionError] = useState<AppError>();
+  const [draftRestore, setDraftRestore] = useState<{ selection?: { from: number; to: number }; scrollTop?: number }>({});
+  const [draftScrollTop, setDraftScrollTop] = useState(0);
   const draftLoadKey = `${selectedThesis?.id ?? "none"}:${selectedStage}:${draftCanvasState?.relativePath ?? "new"}`;
   // Deferring the draft text keeps rule scanning and eval scoring off the
   // per-keystroke render path; React catches the derived work up when idle.
@@ -174,6 +195,17 @@ export function App({ commands = tauriCommands }: AppProps) {
         : undefined,
     [inventory.files, selectedStage, selectedThesis, voiceRulesHarness]
   );
+  const upstreamChanges = useMemo(() => {
+    if (!selectedThesis || !activeStage || activeStage.review.status !== "needs-review") return [];
+    const snapshots = reviewState[selectedThesis.folder]?.[selectedStage];
+    if (!snapshots) return [];
+    return activeStage.review.reasons.flatMap((reason) => {
+      const upstream = selectedThesis.stageArtifacts.find((candidate) => candidate.stage === reason.upstreamStage);
+      if (!upstream?.content) return [];
+      const changes = diffReviewSections(snapshots[reason.upstreamStage], extractReviewSections(upstream.content));
+      return changes.length ? [`${reason.upstreamLabel}: ${changes.join(", ")}`] : [];
+    });
+  }, [activeStage, reviewState, selectedStage, selectedThesis]);
   const researchAutomation = useMemo(
     () => (selectedThesis && isResearchAutomationStage(selectedStage) ? buildResearchAutomation(selectedThesis) : undefined),
     [selectedStage, selectedThesis]
@@ -189,6 +221,7 @@ export function App({ commands = tauriCommands }: AppProps) {
   const [voiceLearningStatus, setVoiceLearningStatus] = useState<SaveStatus>("idle");
   const [voiceLearningError, setVoiceLearningError] = useState<AppError>();
   const [proposalUndo, setProposalUndo] = useState<{ blocks: StageBlock[]; title: string }>();
+  const [activeRepair, setActiveRepair] = useState<string>();
 
   useEffect(() => {
     let cancelled = false;
@@ -212,6 +245,12 @@ export function App({ commands = tauriCommands }: AppProps) {
         if (restored.lastStage && STAGES.includes(restored.lastStage as StageKey)) {
           setSelectedStage(restored.lastStage as StageKey);
         }
+
+        setReviewState(parseReviewState(await commands.loadReviewState().catch(() => "{}")));
+        if (cancelled) return;
+        sessionStateRef.current = parseSessionState(await commands.loadSessionState().catch(() => "{}"));
+        if (cancelled) return;
+        setSessionReady(true);
 
         const restoredProvider = restored.ciceroProvider ?? CICERO_CLAUDE_CODE_PROVIDER;
         setCiceroProvider(restoredProvider);
@@ -245,14 +284,48 @@ export function App({ commands = tauriCommands }: AppProps) {
   useEffect(() => {
     if (selectedStage !== "draft" || !draftCanvasState) return;
 
-    setDraftText(draftCanvasState.content);
-    setDraftSelection({ from: 0, to: 0, text: "" });
+    // Restore unsaved edits, cursor, and scroll from the last session — but
+    // only if the draft file on disk is still the version they were based on.
+    const session =
+      sessionReady && selectedThesis
+        ? restorableDraftSession(sessionStateRef.current, selectedThesis.folder, draftCanvasState.content, draftCanvasState.modifiedAt)
+        : undefined;
+
+    setDraftText(session?.text ?? draftCanvasState.content);
+    setDraftSelection(
+      session
+        ? {
+            from: session.selection.from,
+            to: session.selection.to,
+            text: session.text.slice(session.selection.from, session.selection.to)
+          }
+        : { from: 0, to: 0, text: "" }
+    );
+    setDraftRestore(session ? { selection: session.selection, scrollTop: session.scrollTop } : {});
     setDraftProposal(undefined);
-    setDraftSaveStatus("idle");
+    setDraftSaveStatus(session && session.text !== draftCanvasState.content ? "dirty" : "idle");
     setDraftError(undefined);
     setDecisionStatus("idle");
     setDecisionError(undefined);
-  }, [draftLoadKey, selectedStage]);
+  }, [draftLoadKey, selectedStage, sessionReady]);
+
+  // Persist the draft session (unsaved text, cursor, scroll) device-locally,
+  // debounced off the typing path.
+  useEffect(() => {
+    if (!sessionReady || selectedStage !== "draft" || !selectedThesis || !draftCanvasState?.writable) return;
+
+    const timer = window.setTimeout(() => {
+      const next = withDraftSession(sessionStateRef.current, selectedThesis.folder, {
+        text: draftText,
+        selection: { from: draftSelection.from, to: draftSelection.to },
+        scrollTop: draftScrollTop,
+        baseModifiedAt: draftCanvasState.modifiedAt
+      });
+      sessionStateRef.current = next;
+      void commands.saveSessionState(JSON.stringify(next)).catch(() => undefined);
+    }, 800);
+    return () => window.clearTimeout(timer);
+  }, [draftScrollTop, draftSelection, draftText, selectedStage, sessionReady]);
 
   useEffect(() => {
     const nextBlocks = derivedBlockWorkspace?.blocks ?? [];
@@ -264,12 +337,44 @@ export function App({ commands = tauriCommands }: AppProps) {
     );
     setBlockSaveStatus("idle");
     setBlockSaveError(undefined);
-    setCiceroProposals([]);
+    // Proposals are cleared by the chat-thread effect on thesis/stage change,
+    // not here: rescans also happen after chat persistence, and wiping fresh
+    // proposals on every save would discard them moments after they appear.
   }, [derivedBlockWorkspace?.thesisId, inventory.summary.scannedAt, inventory.files.length]);
 
   useEffect(() => {
     setProposalUndo(undefined);
+    setActiveRepair(undefined);
   }, [derivedBlockWorkspace?.thesisId]);
+
+  // Each thesis+stage pair is its own Cicero conversation. Threads live in a
+  // session cache; a thread visited for the first time hydrates from the
+  // thesis-local cicero-chat.md log.
+  useEffect(() => {
+    const nextKey = selectedThesis ? `${selectedThesis.id}:${selectedStage}` : undefined;
+    if (nextKey === chatThreadKey.current) return;
+
+    setChatMessages((current) => {
+      if (chatThreadKey.current) {
+        chatThreadCache.current.set(chatThreadKey.current, current);
+      }
+      chatThreadKey.current = nextKey;
+      if (!nextKey || !selectedThesis) return [];
+
+      const cached = chatThreadCache.current.get(nextKey);
+      if (cached) return cached;
+
+      const logContent = inventory.files.find(
+        (candidate) => candidate.relativePath === ciceroChatRelativePath(selectedThesis.folder)
+      )?.content;
+      return chatHistoryForStage(parseCiceroChatLog(logContent), selectedStage).map((entry, index) => ({
+        id: `restored-${nextKey}-${index}`,
+        role: entry.role,
+        text: entry.text
+      }));
+    });
+    setCiceroProposals([]);
+  }, [inventory.files, selectedStage, selectedThesis]);
 
   useEffect(() => {
     setCaptureSaveStatus("idle");
@@ -479,6 +584,12 @@ export function App({ commands = tauriCommands }: AppProps) {
     }
   }
 
+  function workRepair(repair: string) {
+    setActiveRepair(repair);
+    setDraftNote(repair);
+    void selectStage("draft");
+  }
+
   async function markStageReviewed(stage: StageKey) {
     if (!selectedThesis) return;
     const artifact = selectedThesis.stageArtifacts.find((candidate) => candidate.stage === stage);
@@ -488,6 +599,25 @@ export function App({ commands = tauriCommands }: AppProps) {
       // stages, which is exactly what "reviewed after the upstream change" means
       // in the timestamp-derived review model.
       setInventory(await commands.saveStageArtifact(selectedThesis.folder, artifact.relativePath, artifact.modifiedAt, artifact.content));
+
+      // Snapshot each upstream stage's sections so the next staleness can say
+      // WHAT changed, not just that something did.
+      const snapshots: Partial<Record<StageKey, ReviewSection[]>> = {};
+      for (const upstreamStage of upstreamStagesFor(stage)) {
+        const upstream = selectedThesis.stageArtifacts.find((candidate) => candidate.stage === upstreamStage);
+        if (upstream?.exists && upstream.content !== undefined) {
+          snapshots[upstreamStage] = extractReviewSections(upstream.content);
+        }
+      }
+      const nextReviewState: ReviewState = {
+        ...reviewState,
+        [selectedThesis.folder]: {
+          ...reviewState[selectedThesis.folder],
+          [stage]: snapshots
+        }
+      };
+      setReviewState(nextReviewState);
+      await commands.saveReviewState(JSON.stringify(nextReviewState));
     } catch (caught) {
       setError(normalizeError(caught));
     }
@@ -720,22 +850,20 @@ export function App({ commands = tauriCommands }: AppProps) {
       return;
     }
 
-    const turn = buildCiceroChatTurn({
+    const history = chatMessages
+      .filter((candidate) => !candidate.streaming && candidate.text.trim())
+      .map((candidate) => ({ role: candidate.role, text: candidate.text }));
+    const turnInput = {
       thesis: selectedThesis,
       workspace: blockWorkspace,
       context: ciceroContext,
       corpusFewShots,
       selectedBlockId,
+      history,
       message
-    });
-    const prompt = buildCiceroProviderPrompt({
-      thesis: selectedThesis,
-      workspace: blockWorkspace,
-      context: ciceroContext,
-      corpusFewShots,
-      selectedBlockId,
-      message
-    });
+    };
+    const turn = buildCiceroChatTurn(turnInput);
+    const prompt = buildCiceroProviderPrompt(turnInput);
     const userMessage: ChatMessage = {
       id: `user-${Date.now()}`,
       role: "user",
@@ -764,6 +892,7 @@ export function App({ commands = tauriCommands }: AppProps) {
           prompt
         );
         streamCiceroText(ciceroMessageId, response.text);
+        void persistChatExchange(message, response.text);
       } catch (caught) {
         setCiceroError(normalizeError(caught));
         setChatMessages((messages) =>
@@ -783,6 +912,19 @@ export function App({ commands = tauriCommands }: AppProps) {
     }
 
     streamCiceroText(ciceroMessageId, turn.text);
+    void persistChatExchange(message, turn.text);
+  }
+
+  async function persistChatExchange(userText: string, ciceroText: string) {
+    if (!selectedThesis) return;
+    try {
+      const relativePath = ciceroChatRelativePath(selectedThesis.folder);
+      const existing = inventory.files.find((candidate) => candidate.relativePath === relativePath);
+      const content = appendChatExchange(existing?.content, selectedStage, userText, ciceroText, new Date().toISOString());
+      setInventory(await commands.saveStageArtifact(selectedThesis.folder, relativePath, existing?.modifiedAt, content));
+    } catch {
+      // Chat persistence is best-effort; never block or fail the conversation.
+    }
   }
 
   function streamCiceroText(ciceroMessageId: string, text: string) {
@@ -956,6 +1098,7 @@ export function App({ commands = tauriCommands }: AppProps) {
             <SelectedThesisMasthead
               thesis={selectedThesis}
               selectedStage={selectedStage}
+              upstreamChanges={upstreamChanges}
               onMarkReviewed={(stage) => void markStageReviewed(stage)}
             />
             <StagePipeline thesis={selectedThesis} selectedStage={selectedStage} onSelect={(stage) => void selectStage(stage)} />
@@ -972,8 +1115,17 @@ export function App({ commands = tauriCommands }: AppProps) {
             <section className="stage-workspace focus-mode">
               <div className="primary-stage">
                 {selectedStage === "eval" && evalRun ? (
-                  <EvalStagePanel run={evalRun} />
+                  <EvalStagePanel run={evalRun} onWorkRepair={workRepair} />
                 ) : selectedStage === "draft" && draftCanvasState ? (
+                  <>
+                    {activeRepair ? (
+                      <p className="stage-notice repair-notice" role="status">
+                        Working repair: {activeRepair}
+                        <button type="button" onClick={() => setActiveRepair(undefined)}>
+                          Done
+                        </button>
+                      </p>
+                    ) : null}
                   <DraftCanvas
                     state={draftCanvasState}
                     value={draftText}
@@ -984,8 +1136,11 @@ export function App({ commands = tauriCommands }: AppProps) {
                     error={draftError}
                     decisionStatus={decisionStatus}
                     decisionError={decisionError}
+                    restoreSelection={draftRestore.selection}
+                    restoreScrollTop={draftRestore.scrollTop}
                     onChange={updateDraftText}
                     onSelectionChange={setDraftSelection}
+                    onScrollTopChange={setDraftScrollTop}
                     onNoteChange={setDraftNote}
                     onAddNote={addDraftNote}
                     onPropose={proposeDraftEdit}
@@ -993,6 +1148,7 @@ export function App({ commands = tauriCommands }: AppProps) {
                     onReject={rejectDraftProposal}
                     onSave={() => void saveDraft()}
                   />
+                  </>
                 ) : ciceroContext ? (
                   <StageChatPanel
                     activeStage={activeStage}
