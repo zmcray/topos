@@ -189,6 +189,7 @@ export function App({ commands = tauriCommands }: AppProps) {
   const [voiceLearningStatus, setVoiceLearningStatus] = useState<SaveStatus>("idle");
   const [voiceLearningError, setVoiceLearningError] = useState<AppError>();
   const [proposalUndo, setProposalUndo] = useState<{ blocks: StageBlock[]; title: string }>();
+  const [activeRepair, setActiveRepair] = useState<string>();
 
   useEffect(() => {
     let cancelled = false;
@@ -269,6 +270,7 @@ export function App({ commands = tauriCommands }: AppProps) {
 
   useEffect(() => {
     setProposalUndo(undefined);
+    setActiveRepair(undefined);
   }, [derivedBlockWorkspace?.thesisId]);
 
   useEffect(() => {
@@ -477,6 +479,12 @@ export function App({ commands = tauriCommands }: AppProps) {
       setVoiceLearningError(normalizeError(caught));
       setVoiceLearningStatus("idle");
     }
+  }
+
+  function workRepair(repair: string) {
+    setActiveRepair(repair);
+    setDraftNote(repair);
+    void selectStage("draft");
   }
 
   async function markStageReviewed(stage: StageKey) {
@@ -972,8 +980,17 @@ export function App({ commands = tauriCommands }: AppProps) {
             <section className="stage-workspace focus-mode">
               <div className="primary-stage">
                 {selectedStage === "eval" && evalRun ? (
-                  <EvalStagePanel run={evalRun} />
+                  <EvalStagePanel run={evalRun} onWorkRepair={workRepair} />
                 ) : selectedStage === "draft" && draftCanvasState ? (
+                  <>
+                    {activeRepair ? (
+                      <p className="stage-notice repair-notice" role="status">
+                        Working repair: {activeRepair}
+                        <button type="button" onClick={() => setActiveRepair(undefined)}>
+                          Done
+                        </button>
+                      </p>
+                    ) : null}
                   <DraftCanvas
                     state={draftCanvasState}
                     value={draftText}
@@ -993,6 +1010,7 @@ export function App({ commands = tauriCommands }: AppProps) {
                     onReject={rejectDraftProposal}
                     onSave={() => void saveDraft()}
                   />
+                  </>
                 ) : ciceroContext ? (
                   <StageChatPanel
                     activeStage={activeStage}

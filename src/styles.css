@@ -1983,6 +1983,36 @@ summary:focus-visible,
   line-height: 1.45;
 }
 
+.repair-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.repair-list li span {
+  flex: 1;
+  min-width: 220px;
+}
+
+.repair-list button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border: 1px solid var(--soft-line);
+  border-radius: var(--radius-md);
+  background: var(--field);
+  color: var(--soft-text);
+  font-size: 0.76rem;
+  cursor: pointer;
+}
+
+.repair-notice {
+  margin-bottom: 10px;
+  max-width: 980px;
+}
+
 .provider-settings {
   display: grid;
   gap: 8px;

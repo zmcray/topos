@@ -688,6 +688,36 @@ describe("App", () => {
     expect(fakeCommands.saveStageArtifacts).not.toHaveBeenCalled();
   });
 
+  it("jumps from an eval repair into the draft canvas with the repair loaded", async () => {
+    const fakeCommands = commands({
+      loadAppState: vi.fn().mockResolvedValue({
+        workspacePath: "/tmp/topos",
+        lastThesisId: "workspace-thesis",
+        lastStage: "eval"
+      }),
+      scanWorkspace: vi.fn().mockResolvedValue(
+        inventoryWithFiles([
+          file("workspace-thesis/draft.md", "# Draft\n\nThis is a seamless draft.", 42),
+          file("workspace-thesis/eval.md", "# Eval\n\nPending."),
+          file("00_Context/voice-and-style.md", "# Voice\n\n- Never use \"seamless\".")
+        ])
+      )
+    });
+
+    render(<App commands={fakeCommands} />);
+
+    const evalRunner = await screen.findByRole("region", { name: "Eval runner" });
+    const workButtons = within(evalRunner).getAllByRole("button", { name: "Work in Draft" });
+    expect(workButtons.length).toBeGreaterThan(0);
+    fireEvent.click(workButtons[0]);
+
+    expect(await screen.findByLabelText("Draft markdown")).toBeInTheDocument();
+    expect(screen.getByText(/Working repair:/)).toBeInTheDocument();
+    const noteInput = screen.getByLabelText("Note") as HTMLInputElement;
+    expect(noteInput.value.length).toBeGreaterThan(10);
+    expect(noteInput.value).not.toBe("tighten this");
+  });
+
   it("keeps eval focused on the runner without a side rail", async () => {
     const fakeCommands = commands({
       loadAppState: vi.fn().mockResolvedValue({
