@@ -1032,6 +1032,43 @@ describe("App", () => {
     await waitFor(() => expect(screen.queryByRole("button", { name: "Undo" })).not.toBeInTheDocument());
   });
 
+  it("persists Cicero exchanges to the thesis-local chat log", async () => {
+    const initial = inventoryWithFiles([
+      file("workspace-thesis/capture.md", "# Capture\n\nA loose thought about operating cadence.", 42),
+      file("workspace-thesis/spine.md", "# Spine\n\n## Because Chain\n\nCadence compounds judgment.", 43)
+    ]);
+    const fakeCommands = commands({
+      loadAppState: vi.fn().mockResolvedValue({
+        workspacePath: "/tmp/topos",
+        lastThesisId: "workspace-thesis",
+        lastStage: "spine",
+        ciceroProvider: "claude-code",
+        ciceroModel: "sonnet"
+      }),
+      scanWorkspace: vi.fn().mockResolvedValue(initial),
+      runCiceroProvider: vi.fn().mockResolvedValue({ text: "Name the mechanism plainly." }),
+      saveStageArtifact: vi.fn().mockResolvedValue(initial)
+    });
+
+    render(<App commands={fakeCommands} />);
+
+    const spine = await screen.findByRole("region", { name: "Spine workspace" });
+    fireEvent.change(within(spine).getByLabelText("Spine note"), { target: { value: "Pressure-test the because chain." } });
+    fireEvent.click(within(spine).getByRole("button", { name: "Ask Cicero" }));
+
+    await waitFor(() =>
+      expect(fakeCommands.saveStageArtifact).toHaveBeenCalledWith(
+        "workspace-thesis",
+        "workspace-thesis/cicero-chat.md",
+        undefined,
+        expect.stringContaining("You: Pressure-test the because chain.")
+      )
+    );
+    const logged = vi.mocked(fakeCommands.saveStageArtifact).mock.calls[0][3];
+    expect(logged).toContain("Cicero: Name the mechanism plainly.");
+    expect(logged).toContain("- Spine");
+  });
+
   it("uses Claude Code provider without requiring an API key", async () => {
     const initial = inventoryWithFiles([
       file("workspace-thesis/capture.md", "# Capture\n\nA loose thought about operating cadence.", 42),

@@ -8,7 +8,7 @@ import {
   RotateCcw,
   Settings
 } from "lucide-react";
-import { useDeferredValue, useEffect, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   appendCaptureEntry,
@@ -47,6 +47,12 @@ import {
   type StageBlock
 } from "./domain/blocks";
 import { buildCiceroStageContext } from "./domain/cicero";
+import {
+  appendChatExchange,
+  chatHistoryForStage,
+  ciceroChatRelativePath,
+  parseCiceroChatLog
+} from "./domain/cicero-chat";
 import {
   CICERO_CLAUDE_CODE_DEFAULT_MODEL,
   CICERO_CLAUDE_CODE_PROVIDER,
@@ -109,6 +115,8 @@ export function App({ commands = tauriCommands }: AppProps) {
   const [ciceroSettingsStatus, setCiceroSettingsStatus] = useState<SaveStatus>("idle");
   const [ciceroSettingsError, setCiceroSettingsError] = useState<AppError>();
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const chatThreadCache = useRef(new Map<string, ChatMessage[]>());
+  const chatThreadKey = useRef<string | undefined>(undefined);
   const [ciceroProposals, setCiceroProposals] = useState<CiceroActionProposal[]>([]);
   const [ciceroError, setCiceroError] = useState<AppError>();
   const [isCiceroStreaming, setIsCiceroStreaming] = useState(false);
@@ -287,13 +295,44 @@ export function App({ commands = tauriCommands }: AppProps) {
     );
     setBlockSaveStatus("idle");
     setBlockSaveError(undefined);
-    setCiceroProposals([]);
+    // Proposals are cleared by the chat-thread effect on thesis/stage change,
+    // not here: rescans also happen after chat persistence, and wiping fresh
+    // proposals on every save would discard them moments after they appear.
   }, [derivedBlockWorkspace?.thesisId, inventory.summary.scannedAt, inventory.files.length]);
 
   useEffect(() => {
     setProposalUndo(undefined);
     setActiveRepair(undefined);
   }, [derivedBlockWorkspace?.thesisId]);
+
+  // Each thesis+stage pair is its own Cicero conversation. Threads live in a
+  // session cache; a thread visited for the first time hydrates from the
+  // thesis-local cicero-chat.md log.
+  useEffect(() => {
+    const nextKey = selectedThesis ? `${selectedThesis.id}:${selectedStage}` : undefined;
+    if (nextKey === chatThreadKey.current) return;
+
+    setChatMessages((current) => {
+      if (chatThreadKey.current) {
+        chatThreadCache.current.set(chatThreadKey.current, current);
+      }
+      chatThreadKey.current = nextKey;
+      if (!nextKey || !selectedThesis) return [];
+
+      const cached = chatThreadCache.current.get(nextKey);
+      if (cached) return cached;
+
+      const logContent = inventory.files.find(
+        (candidate) => candidate.relativePath === ciceroChatRelativePath(selectedThesis.folder)
+      )?.content;
+      return chatHistoryForStage(parseCiceroChatLog(logContent), selectedStage).map((entry, index) => ({
+        id: `restored-${nextKey}-${index}`,
+        role: entry.role,
+        text: entry.text
+      }));
+    });
+    setCiceroProposals([]);
+  }, [inventory.files, selectedStage, selectedThesis]);
 
   useEffect(() => {
     setCaptureSaveStatus("idle");
@@ -769,22 +808,20 @@ export function App({ commands = tauriCommands }: AppProps) {
       return;
     }
 
-    const turn = buildCiceroChatTurn({
+    const history = chatMessages
+      .filter((candidate) => !candidate.streaming && candidate.text.trim())
+      .map((candidate) => ({ role: candidate.role, text: candidate.text }));
+    const turnInput = {
       thesis: selectedThesis,
       workspace: blockWorkspace,
       context: ciceroContext,
       corpusFewShots,
       selectedBlockId,
+      history,
       message
-    });
-    const prompt = buildCiceroProviderPrompt({
-      thesis: selectedThesis,
-      workspace: blockWorkspace,
-      context: ciceroContext,
-      corpusFewShots,
-      selectedBlockId,
-      message
-    });
+    };
+    const turn = buildCiceroChatTurn(turnInput);
+    const prompt = buildCiceroProviderPrompt(turnInput);
     const userMessage: ChatMessage = {
       id: `user-${Date.now()}`,
       role: "user",
@@ -813,6 +850,7 @@ export function App({ commands = tauriCommands }: AppProps) {
           prompt
         );
         streamCiceroText(ciceroMessageId, response.text);
+        void persistChatExchange(message, response.text);
       } catch (caught) {
         setCiceroError(normalizeError(caught));
         setChatMessages((messages) =>
@@ -832,6 +870,19 @@ export function App({ commands = tauriCommands }: AppProps) {
     }
 
     streamCiceroText(ciceroMessageId, turn.text);
+    void persistChatExchange(message, turn.text);
+  }
+
+  async function persistChatExchange(userText: string, ciceroText: string) {
+    if (!selectedThesis) return;
+    try {
+      const relativePath = ciceroChatRelativePath(selectedThesis.folder);
+      const existing = inventory.files.find((candidate) => candidate.relativePath === relativePath);
+      const content = appendChatExchange(existing?.content, selectedStage, userText, ciceroText, new Date().toISOString());
+      setInventory(await commands.saveStageArtifact(selectedThesis.folder, relativePath, existing?.modifiedAt, content));
+    } catch {
+      // Chat persistence is best-effort; never block or fail the conversation.
+    }
   }
 
   function streamCiceroText(ciceroMessageId: string, text: string) {

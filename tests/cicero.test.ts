@@ -93,6 +93,35 @@ describe("Cicero stage context", () => {
     expect(context.missingInputs.map((input) => input.stage)).toContain("spine");
   });
 
+  it("includes recent per-stage conversation history in the provider prompt", () => {
+    const thesis = parseWorkspaceInventory(
+      baseInventory([file("operator/premise.md", "# Operator\n\n## Thesis Line\n\nOperators win because they compound judgment.")])
+    ).theses[0];
+    const workspace = buildBlockWorkspace(thesis);
+
+    const prompt = buildCiceroProviderPrompt({
+      thesis,
+      workspace,
+      context: buildCiceroStageContext(thesis, "premise"),
+      history: [
+        { role: "user", text: "Pressure-test my thesis line." },
+        { role: "cicero", text: "The because chain hedges on mechanism." }
+      ],
+      message: "Okay — what if I narrow it to operators in AI-native firms?"
+    });
+
+    expect(prompt).toContain("Conversation so far (this stage):");
+    expect(prompt).toContain("You: Pressure-test my thesis line.");
+    expect(prompt).toContain("Cicero: The because chain hedges on mechanism.");
+    const promptWithoutHistory = buildCiceroProviderPrompt({
+      thesis,
+      workspace,
+      context: buildCiceroStageContext(thesis, "premise"),
+      message: "First question."
+    });
+    expect(promptWithoutHistory).toContain("- No prior turns.");
+  });
+
   it("keeps excerpts compact instead of dumping full markdown files", () => {
     const longContent = `# Draft\n\n${"A long sentence about operating cadence. ".repeat(80)}Tail marker.`;
     const thesis = parseWorkspaceInventory(baseInventory([file("operator/draft.md", longContent)])).theses[0];
