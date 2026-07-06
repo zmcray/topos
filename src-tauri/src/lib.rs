@@ -26,6 +26,8 @@ pub fn run() {
             commands::load_app_state,
             commands::load_review_state,
             commands::save_review_state,
+            commands::load_session_state,
+            commands::save_session_state,
             commands::save_selection,
             commands::save_agent_settings,
             commands::run_cicero_provider,

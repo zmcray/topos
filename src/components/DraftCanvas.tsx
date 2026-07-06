@@ -19,8 +19,11 @@ export function DraftCanvas({
   error,
   decisionStatus,
   decisionError,
+  restoreSelection,
+  restoreScrollTop,
   onChange,
   onSelectionChange,
+  onScrollTopChange,
   onNoteChange,
   onAddNote,
   onPropose,
@@ -37,8 +40,11 @@ export function DraftCanvas({
   error?: AppError;
   decisionStatus: "idle" | "capturing" | "captured" | "error";
   decisionError?: AppError;
+  restoreSelection?: { from: number; to: number };
+  restoreScrollTop?: number;
   onChange(value: string): void;
   onSelectionChange(selection: DraftSelection): void;
+  onScrollTopChange?(scrollTop: number): void;
   onNoteChange(value: string): void;
   onAddNote(): void;
   onPropose(): void;
@@ -133,8 +139,11 @@ export function DraftCanvas({
         ariaLabel="Draft markdown"
         value={value}
         disabled={!state.writable}
+        restoreSelection={restoreSelection}
+        restoreScrollTop={restoreScrollTop}
         onChange={onChange}
         onSelectionChange={onSelectionChange}
+        onScrollTopChange={onScrollTopChange}
       />
     </article>
   );

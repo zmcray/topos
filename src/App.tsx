@@ -83,6 +83,7 @@ import {
   type ReviewSection,
   type ReviewState
 } from "./domain/review-diff";
+import { parseSessionState, restorableDraftSession, withDraftSession, type SessionState } from "./domain/session-state";
 import { STAGE_LABELS, STAGES, upstreamStagesFor, type StageKey, type Thesis, parseWorkspaceInventory } from "./domain/topos";
 import type { AppState, WorkspaceInventory } from "./domain/scan";
 import { type ToposCommands, tauriCommands } from "./tauri";
@@ -102,6 +103,8 @@ export function App({ commands = tauriCommands }: AppProps) {
   const [railStageFilter, setRailStageFilter] = useState<StageKey | "all">("all");
   const [stageNotice, setStageNotice] = useState<{ requested: StageKey; fallback: StageKey }>();
   const [reviewState, setReviewState] = useState<ReviewState>({});
+  const sessionStateRef = useRef<SessionState>({});
+  const [sessionReady, setSessionReady] = useState(false);
   const [isRailCollapsed, setIsRailCollapsed] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<AppError>();
@@ -171,6 +174,8 @@ export function App({ commands = tauriCommands }: AppProps) {
   const [draftError, setDraftError] = useState<AppError>();
   const [decisionStatus, setDecisionStatus] = useState<"idle" | "capturing" | "captured" | "error">("idle");
   const [decisionError, setDecisionError] = useState<AppError>();
+  const [draftRestore, setDraftRestore] = useState<{ selection?: { from: number; to: number }; scrollTop?: number }>({});
+  const [draftScrollTop, setDraftScrollTop] = useState(0);
   const draftLoadKey = `${selectedThesis?.id ?? "none"}:${selectedStage}:${draftCanvasState?.relativePath ?? "new"}`;
   // Deferring the draft text keeps rule scanning and eval scoring off the
   // per-keystroke render path; React catches the derived work up when idle.
@@ -243,6 +248,9 @@ export function App({ commands = tauriCommands }: AppProps) {
 
         setReviewState(parseReviewState(await commands.loadReviewState().catch(() => "{}")));
         if (cancelled) return;
+        sessionStateRef.current = parseSessionState(await commands.loadSessionState().catch(() => "{}"));
+        if (cancelled) return;
+        setSessionReady(true);
 
         const restoredProvider = restored.ciceroProvider ?? CICERO_CLAUDE_CODE_PROVIDER;
         setCiceroProvider(restoredProvider);
@@ -276,14 +284,48 @@ export function App({ commands = tauriCommands }: AppProps) {
   useEffect(() => {
     if (selectedStage !== "draft" || !draftCanvasState) return;
 
-    setDraftText(draftCanvasState.content);
-    setDraftSelection({ from: 0, to: 0, text: "" });
+    // Restore unsaved edits, cursor, and scroll from the last session — but
+    // only if the draft file on disk is still the version they were based on.
+    const session =
+      sessionReady && selectedThesis
+        ? restorableDraftSession(sessionStateRef.current, selectedThesis.folder, draftCanvasState.content, draftCanvasState.modifiedAt)
+        : undefined;
+
+    setDraftText(session?.text ?? draftCanvasState.content);
+    setDraftSelection(
+      session
+        ? {
+            from: session.selection.from,
+            to: session.selection.to,
+            text: session.text.slice(session.selection.from, session.selection.to)
+          }
+        : { from: 0, to: 0, text: "" }
+    );
+    setDraftRestore(session ? { selection: session.selection, scrollTop: session.scrollTop } : {});
     setDraftProposal(undefined);
-    setDraftSaveStatus("idle");
+    setDraftSaveStatus(session && session.text !== draftCanvasState.content ? "dirty" : "idle");
     setDraftError(undefined);
     setDecisionStatus("idle");
     setDecisionError(undefined);
-  }, [draftLoadKey, selectedStage]);
+  }, [draftLoadKey, selectedStage, sessionReady]);
+
+  // Persist the draft session (unsaved text, cursor, scroll) device-locally,
+  // debounced off the typing path.
+  useEffect(() => {
+    if (!sessionReady || selectedStage !== "draft" || !selectedThesis || !draftCanvasState?.writable) return;
+
+    const timer = window.setTimeout(() => {
+      const next = withDraftSession(sessionStateRef.current, selectedThesis.folder, {
+        text: draftText,
+        selection: { from: draftSelection.from, to: draftSelection.to },
+        scrollTop: draftScrollTop,
+        baseModifiedAt: draftCanvasState.modifiedAt
+      });
+      sessionStateRef.current = next;
+      void commands.saveSessionState(JSON.stringify(next)).catch(() => undefined);
+    }, 800);
+    return () => window.clearTimeout(timer);
+  }, [draftScrollTop, draftSelection, draftText, selectedStage, sessionReady]);
 
   useEffect(() => {
     const nextBlocks = derivedBlockWorkspace?.blocks ?? [];
@@ -1094,8 +1136,11 @@ export function App({ commands = tauriCommands }: AppProps) {
                     error={draftError}
                     decisionStatus={decisionStatus}
                     decisionError={decisionError}
+                    restoreSelection={draftRestore.selection}
+                    restoreScrollTop={draftRestore.scrollTop}
                     onChange={updateDraftText}
                     onSelectionChange={setDraftSelection}
+                    onScrollTopChange={setDraftScrollTop}
                     onNoteChange={setDraftNote}
                     onAddNote={addDraftNote}
                     onPropose={proposeDraftEdit}

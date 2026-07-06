@@ -1032,6 +1032,67 @@ describe("App", () => {
     await waitFor(() => expect(screen.queryByRole("button", { name: "Undo" })).not.toBeInTheDocument());
   });
 
+  it("restores unsaved draft edits from the previous session when the disk draft is unchanged", async () => {
+    const diskDraft = "# Draft\n\nOperators win.";
+    const unsaved = "# Draft\n\nOperators win because cadence compounds mid-sentence";
+    const fakeCommands = commands({
+      loadAppState: vi.fn().mockResolvedValue({
+        workspacePath: "/tmp/topos",
+        lastThesisId: "operator",
+        lastStage: "draft"
+      }),
+      loadSessionState: vi.fn().mockResolvedValue(
+        JSON.stringify({
+          operator: {
+            draft: { text: unsaved, selection: { from: 5, to: 5 }, scrollTop: 120, baseModifiedAt: 42 }
+          }
+        })
+      ),
+      scanWorkspace: vi.fn().mockResolvedValue(
+        inventoryWithFiles([
+          file("operator/premise.md", "# Premise\n\n## Thesis Sentence\n\nOperators win.", 40),
+          file("operator/draft.md", diskDraft, 42)
+        ])
+      )
+    });
+
+    render(<App commands={fakeCommands} />);
+
+    const editor = (await screen.findByLabelText("Draft markdown")) as HTMLTextAreaElement;
+    await waitFor(() => expect(editor.value).toBe(unsaved));
+    expect(screen.getByText("Unsaved")).toBeInTheDocument();
+  });
+
+  it("discards a stale draft session when the file changed on disk since", async () => {
+    const diskDraft = "# Draft\n\nOperators win, revised externally.";
+    const fakeCommands = commands({
+      loadAppState: vi.fn().mockResolvedValue({
+        workspacePath: "/tmp/topos",
+        lastThesisId: "operator",
+        lastStage: "draft"
+      }),
+      loadSessionState: vi.fn().mockResolvedValue(
+        JSON.stringify({
+          operator: {
+            draft: { text: "old unsaved text", selection: { from: 0, to: 0 }, scrollTop: 0, baseModifiedAt: 10 }
+          }
+        })
+      ),
+      scanWorkspace: vi.fn().mockResolvedValue(
+        inventoryWithFiles([
+          file("operator/premise.md", "# Premise\n\n## Thesis Sentence\n\nOperators win.", 40),
+          file("operator/draft.md", diskDraft, 42)
+        ])
+      )
+    });
+
+    render(<App commands={fakeCommands} />);
+
+    const editor = (await screen.findByLabelText("Draft markdown")) as HTMLTextAreaElement;
+    await waitFor(() => expect(editor.value).toBe(diskDraft));
+    expect(screen.queryByText("Unsaved")).not.toBeInTheDocument();
+  });
+
   it("persists Cicero exchanges to the thesis-local chat log", async () => {
     const initial = inventoryWithFiles([
       file("workspace-thesis/capture.md", "# Capture\n\nA loose thought about operating cadence.", 42),
@@ -1165,6 +1226,8 @@ function commands(overrides: Partial<ToposCommands> = {}): ToposCommands {
     loadAppState: vi.fn().mockResolvedValue({}),
     loadReviewState: vi.fn().mockResolvedValue("{}"),
     saveReviewState: vi.fn().mockResolvedValue(undefined),
+    loadSessionState: vi.fn().mockResolvedValue("{}"),
+    saveSessionState: vi.fn().mockResolvedValue(undefined),
     saveSelection: vi.fn().mockResolvedValue({}),
     saveAgentSettings: vi.fn().mockResolvedValue({}),
     runCiceroProvider: vi.fn().mockResolvedValue({ text: "Local Cicero preview." }),
