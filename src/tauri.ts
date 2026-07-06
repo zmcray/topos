@@ -22,6 +22,15 @@ export interface ToposCommands {
     expectedModifiedAt: number | undefined,
     content: string
   ): Promise<WorkspaceInventory>;
+  saveStageArtifacts(
+    thesisFolder: string,
+    writes: Array<{ relativePath: string; expectedModifiedAt?: number; content: string }>,
+    stage: string,
+    decision: string,
+    why: string,
+    original?: string,
+    replacement?: string
+  ): Promise<WorkspaceInventory>;
   appendDecision(
     thesisFolder: string,
     stage: string,
@@ -69,6 +78,16 @@ export const tauriCommands: ToposCommands = {
       relativePath,
       expectedModifiedAt,
       content
+    }),
+  saveStageArtifacts: (thesisFolder, writes, stage, decision, why, original, replacement) =>
+    invokeOrThrow<WorkspaceInventory>("save_stage_artifacts", {
+      thesisFolder,
+      writes,
+      stage,
+      decision,
+      why,
+      original,
+      replacement
     }),
   appendDecision: (thesisFolder, stage, decision, why, original, replacement) =>
     invokeOrThrow<WorkspaceInventory>("append_decision", {

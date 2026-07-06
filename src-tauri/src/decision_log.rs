@@ -18,6 +18,29 @@ pub fn append_decision_to_workspace(
     original: Option<&str>,
     replacement: Option<&str>,
 ) -> Result<WorkspaceInventory, CommandError> {
+    let root = write_decision_to_workspace(
+        workspace_root,
+        thesis_folder,
+        stage,
+        decision,
+        why,
+        original,
+        replacement,
+    )?;
+    scan_workspace_root(&root)
+}
+
+// Appends the decision entry and returns the canonical root without scanning,
+// so batched write commands can scan once at the end.
+pub fn write_decision_to_workspace(
+    workspace_root: &Path,
+    thesis_folder: &str,
+    stage: &str,
+    decision: &str,
+    why: &str,
+    original: Option<&str>,
+    replacement: Option<&str>,
+) -> Result<PathBuf, CommandError> {
     let decision = single_line(decision);
     let why = single_line(why);
     if decision.is_empty() || why.is_empty() {
@@ -72,7 +95,7 @@ pub fn append_decision_to_workspace(
         )
     })?;
 
-    scan_workspace_root(&root)
+    Ok(root)
 }
 
 fn build_decision_payload(

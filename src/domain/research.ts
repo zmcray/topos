@@ -1,4 +1,5 @@
 import { STAGE_LABELS, type StageArtifact, type Thesis } from "./topos";
+import { dedupeBy } from "./text";
 
 export type ResearchTaskKind = "support" | "counterargument" | "verification" | "source-intake";
 
@@ -227,16 +228,4 @@ function slugify(value: string): string {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
     .slice(0, 72);
-}
-
-function dedupeBy<T>(items: T[], keyFor: (item: T) => string): T[] {
-  const seen = new Set<string>();
-  const result: T[] = [];
-  for (const item of items) {
-    const key = keyFor(item);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    result.push(item);
-  }
-  return result;
 }

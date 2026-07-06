@@ -1,3 +1,5 @@
+import { useMemo } from "react";
+
 import { formatCount, formatTime, needsReviewCount } from "../app-helpers";
 import { buildThesisOverlaps, type ThesisOverlap } from "../domain/overlap";
 import { STAGES, STAGE_LABELS, type ParsedWorkspace, type Thesis } from "../domain/topos";
@@ -11,7 +13,7 @@ export function PortfolioBoard({
   selectedThesisId?: string;
   onSelect(thesis: Thesis): void | Promise<void>;
 }) {
-  const overlaps = buildThesisOverlaps(workspace.theses);
+  const overlaps = useMemo(() => buildThesisOverlaps(workspace.theses), [workspace.theses]);
   return (
     <section className="board" aria-label="Portfolio board">
       {STAGES.map((stage) => {
