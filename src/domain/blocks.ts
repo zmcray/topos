@@ -143,6 +143,7 @@ export interface CreateStageBlockInput {
   argumentRole?: ArgumentRole;
   content: string;
   spineSlot?: SpineSlotKey;
+  order?: number;
   now?: string;
 }
 
@@ -245,7 +246,7 @@ export function createStageBlock(thesis: Thesis, input: CreateStageBlockInput): 
     stage: input.stage,
     argumentRole: role,
     content,
-    order: nextBlockOrder(thesis),
+    order: input.order ?? nextBlockOrder(thesis),
     status: "working",
     confidence: "high",
     source: {
@@ -292,7 +293,9 @@ export function buildCanonicalStageWrites(thesis: Thesis, blocks: StageBlock[]):
   const byStage = new Map<BlockEditStage, StageBlock[]>();
   for (const block of blocks) {
     if (!isBlockEditStage(block.stage)) continue;
-    byStage.set(block.stage, [...(byStage.get(block.stage) ?? []), block]);
+    const stageBlocks = byStage.get(block.stage);
+    if (stageBlocks) stageBlocks.push(block);
+    else byStage.set(block.stage, [block]);
   }
 
   return Array.from(byStage.entries())
@@ -541,7 +544,7 @@ function blockMatchesImpact(
   return matchedTerms.length >= 2;
 }
 
-export function buildArgumentSpine(thesisId: string, blocks: StageBlock[]): ArgumentSpine {
+function buildArgumentSpine(thesisId: string, blocks: StageBlock[]): ArgumentSpine {
   const slots = SPINE_SLOT_KEYS.map((key): SpineSlot => {
     const linked = blocks.filter((block) => block.spineSlot === key);
     const status: SpineSlotStatus = !linked.length
@@ -700,7 +703,7 @@ function isIntakeArtifact(artifact: StageArtifact): boolean {
   return artifact.label === "Unsorted intake";
 }
 
-function isBlockEditStage(value: string): value is BlockEditStage {
+export function isBlockEditStage(value: string): value is BlockEditStage {
   return (BLOCK_EDIT_STAGES as readonly string[]).includes(value);
 }
 

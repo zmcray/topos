@@ -1,33 +1,28 @@
-import { AlertTriangle, Save } from "lucide-react";
+import { Save } from "lucide-react";
 
-import type { AppError } from "../app-helpers";
+import type { AppError, SaveStatus } from "../app-helpers";
 import {
   CICERO_CLAUDE_CODE_DEFAULT_MODEL,
   CICERO_CLAUDE_CODE_PROVIDER,
   type CiceroProviderState
 } from "../domain/cicero-live";
+import { InlineError } from "./InlineError";
 
 export function CiceroSetupScreen({
   providerState,
-  provider,
   model,
-  apiKey,
   settingsStatus,
   settingsError,
   onProviderChange,
   onModelChange,
-  onApiKeyChange,
   onSaveSettings
 }: {
   providerState: CiceroProviderState;
-  provider: string;
   model: string;
-  apiKey: string;
-  settingsStatus: "idle" | "saving" | "saved";
+  settingsStatus: SaveStatus;
   settingsError?: AppError;
   onProviderChange(value: string): void;
   onModelChange(value: string): void;
-  onApiKeyChange(value: string): void;
   onSaveSettings(): void;
 }) {
   return (
@@ -80,14 +75,7 @@ export function CiceroSetupScreen({
           Save provider
         </button>
         {settingsStatus === "saved" ? <small>Provider saved locally.</small> : null}
-        {settingsError ? (
-          <div className="inline-error">
-            <AlertTriangle size={16} />
-            <span>
-              <strong>{settingsError.code}</strong> {settingsError.message}
-            </span>
-          </div>
-        ) : null}
+        {settingsError ? <InlineError error={settingsError} /> : null}
       </form>
     </section>
   );

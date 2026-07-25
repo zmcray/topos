@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { WorkspaceInventory } from "../src/domain/scan";
+import { workspaceFile as file } from "./fixtures";
 import { parseWorkspaceInventory } from "../src/domain/topos";
 
 const baseInventory = (files: WorkspaceInventory["files"]): WorkspaceInventory => ({
@@ -343,17 +344,3 @@ describe("parseWorkspaceInventory", () => {
     expect(evalStage?.review.status).toBe("missing");
   });
 });
-
-function file(relativePath: string, content: string, modifiedAt?: number): WorkspaceInventory["files"][number] {
-  const parts = relativePath.split("/");
-  const name = parts.at(-1) ?? relativePath;
-  return {
-    id: relativePath,
-    relativePath,
-    name,
-    directory: parts.slice(0, -1).join("/"),
-    sizeBytes: content.length,
-    modifiedAt,
-    content
-  };
-}

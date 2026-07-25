@@ -1,10 +1,9 @@
 import {
-  BLOCK_EDIT_STAGES,
-  type BlockEditStage,
   type SpineSlotKey,
   type StageBlock
 } from "./domain/blocks";
 import { STAGE_LABELS, type ParsedWorkspace, type StageKey, type Thesis } from "./domain/topos";
+import { dedupeBy } from "./domain/text";
 
 export interface AppError {
   code: string;
@@ -58,12 +57,8 @@ export function findCreatedThesis(workspace: ParsedWorkspace, workingTitle: stri
   });
 }
 
-export function normalizeTitleMatch(value: string): string {
+function normalizeTitleMatch(value: string): string {
   return value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-}
-
-export function isEditableStage(stage: StageKey): stage is BlockEditStage {
-  return (BLOCK_EDIT_STAGES as readonly string[]).includes(stage);
 }
 
 export function chunkText(value: string, size: number): string[] {
@@ -115,7 +110,7 @@ export function focusedStagePrompt(stage: StageKey): string {
   }
 }
 
-export function focusedStageStatusLabel(stage: StageKey, status: "idle" | "saving" | "saved", hasLandedText: boolean): string {
+export function focusedStageStatusLabel(stage: StageKey, status: SaveStatus, hasLandedText: boolean): string {
   if (status === "saving") return `Saving ${STAGE_LABELS[stage].toLowerCase()}`;
   if (status === "saved") return `${STAGE_LABELS[stage]} saved`;
   if (hasLandedText) return `Landed ${STAGE_LABELS[stage].toLowerCase()}`;
@@ -168,13 +163,7 @@ export function formatSpineSlotStatus(blocks: StageBlock[]): string {
 }
 
 export function uniqueSpineBlocks(blocks: StageBlock[]): StageBlock[] {
-  const seen = new Set<string>();
-  return blocks.filter((block) => {
-    const key = block.content.toLowerCase().replace(/\s+/g, " ").trim();
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
+  return dedupeBy(blocks, (block) => block.content.toLowerCase().replace(/\s+/g, " ").trim());
 }
 
 export function formatSpineBlockContent(content: string): string {

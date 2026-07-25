@@ -4,6 +4,7 @@ pub mod commands;
 pub mod decision_log;
 pub mod draft_writer;
 pub mod paper_scaffold;
+mod path_utils;
 pub mod scanner;
 pub mod settings;
 pub mod types;

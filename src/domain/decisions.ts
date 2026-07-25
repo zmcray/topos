@@ -7,6 +7,36 @@ export interface ParsedDecision {
   replacement?: string;
 }
 
+export interface AcceptedEditPair {
+  original: string;
+  replacement: string;
+}
+
+export function parseAcceptedEditPairs(content: string): AcceptedEditPair[] {
+  const pairs: AcceptedEditPair[] = [];
+  let original: string | undefined;
+  let replacement: string | undefined;
+
+  for (const line of content.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (/^- Original:\s*/i.test(trimmed)) {
+      original = trimmed.replace(/^- Original:\s*/i, "").trim();
+      continue;
+    }
+    if (/^- Replacement:\s*/i.test(trimmed)) {
+      replacement = trimmed.replace(/^- Replacement:\s*/i, "").trim();
+    }
+
+    if (original && replacement) {
+      pairs.push({ original, replacement });
+      original = undefined;
+      replacement = undefined;
+    }
+  }
+
+  return pairs;
+}
+
 export function parseDecisionLog(content: string): ParsedDecision[] {
   const entries: ParsedDecision[] = [];
   let current: ParsedDecision | undefined;

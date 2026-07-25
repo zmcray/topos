@@ -4,13 +4,15 @@ import {
   RESEARCH_INPUT_STAGES,
   formatDecisionTimestamp,
   formatTime,
-  type AppError
+  type AppError,
+  type SaveStatus
 } from "../app-helpers";
 import type { ParsedDecision } from "../domain/decisions";
 import type { ResearchAutomation } from "../domain/research";
 import type { VoiceLearningLoop } from "../domain/rules";
 import type { AppState, ScanDiagnostic } from "../domain/scan";
 import { STAGE_LABELS, type ParsedWorkspace, type StageKey } from "../domain/topos";
+import { InlineError } from "./InlineError";
 
 export function VoiceLearningPanel({
   learning,
@@ -19,7 +21,7 @@ export function VoiceLearningPanel({
   onApply
 }: {
   learning: VoiceLearningLoop;
-  status: "idle" | "saving" | "saved";
+  status: SaveStatus;
   error?: AppError;
   onApply(): void;
 }) {
@@ -41,14 +43,7 @@ export function VoiceLearningPanel({
         <Save size={15} />
         {status === "saving" ? "Writing" : status === "saved" ? "Written" : "Add to voice rules"}
       </button>
-      {error ? (
-        <div className="inline-error">
-          <AlertTriangle size={16} />
-          <span>
-            <strong>{error.code}</strong> {error.message}
-          </span>
-        </div>
-      ) : null}
+      {error ? <InlineError error={error} /> : null}
     </section>
   );
 }
@@ -95,7 +90,7 @@ export function ResearchAutomationPanel({
   compact = false
 }: {
   automation: ResearchAutomation;
-  status: "idle" | "saving" | "saved";
+  status: SaveStatus;
   error?: AppError;
   compact?: boolean;
   onSave(): void;
@@ -148,14 +143,7 @@ export function ResearchAutomationPanel({
           </button>
         </>
       ) : null}
-      {error ? (
-        <div className="inline-error">
-          <AlertTriangle size={16} />
-          <span>
-            <strong>{error.code}</strong> {error.message}
-          </span>
-        </div>
-      ) : null}
+      {error ? <InlineError error={error} /> : null}
     </section>
   );
 }
@@ -204,7 +192,7 @@ export function ScanStatus({
   );
 }
 
-export function Diagnostics({ diagnostics }: { diagnostics: ScanDiagnostic[] }) {
+function Diagnostics({ diagnostics }: { diagnostics: ScanDiagnostic[] }) {
   if (!diagnostics.length) return null;
   return (
     <details className="diagnostics">

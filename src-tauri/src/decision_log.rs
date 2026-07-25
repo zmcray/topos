@@ -5,6 +5,7 @@ use std::{
 };
 
 use crate::{
+    path_utils::nearest_existing_parent,
     scanner::{canonical_workspace_root, scan_workspace_root, DEFAULT_LIMITS},
     types::{CommandError, WorkspaceInventory},
 };
@@ -234,17 +235,6 @@ fn validate_existing_target(root: &Path, target: &Path) -> Result<(), CommandErr
     }
 
     Ok(())
-}
-
-fn nearest_existing_parent(path: &Path) -> PathBuf {
-    let mut current = path;
-    while !current.exists() {
-        let Some(parent) = current.parent() else {
-            break;
-        };
-        current = parent;
-    }
-    current.to_path_buf()
 }
 
 fn readable_stage(stage: &str) -> String {

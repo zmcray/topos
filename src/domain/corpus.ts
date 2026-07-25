@@ -1,5 +1,6 @@
 import type { WorkspaceFile, WorkspaceInventory } from "./scan";
 import type { Thesis } from "./topos";
+import { parseAcceptedEditPairs } from "./decisions";
 import { dedupeBy } from "./text";
 
 export type CorpusFewShotKind = "accepted-edit" | "signed-off";
@@ -55,35 +56,14 @@ function examplesForFile(file: WorkspaceFile): CorpusFewShotExample[] {
 }
 
 function acceptedEditExamples(file: WorkspaceFile): CorpusFewShotExample[] {
-  const examples: CorpusFewShotExample[] = [];
-  let original: string | undefined;
-  let replacement: string | undefined;
-
-  for (const line of file.content.split(/\r?\n/)) {
-    const trimmed = line.trim();
-    if (/^- Original:\s*/i.test(trimmed)) {
-      original = trimmed.replace(/^- Original:\s*/i, "").trim();
-      continue;
-    }
-    if (/^- Replacement:\s*/i.test(trimmed)) {
-      replacement = trimmed.replace(/^- Replacement:\s*/i, "").trim();
-    }
-
-    if (original && replacement) {
-      examples.push({
-        id: exampleId(file.relativePath, original, replacement),
-        kind: "accepted-edit",
-        label: "Accepted draft edit",
-        sourcePath: file.relativePath,
-        before: original,
-        after: replacement
-      });
-      original = undefined;
-      replacement = undefined;
-    }
-  }
-
-  return examples;
+  return parseAcceptedEditPairs(file.content).map(({ original, replacement }) => ({
+    id: exampleId(file.relativePath, original, replacement),
+    kind: "accepted-edit",
+    label: "Accepted draft edit",
+    sourcePath: file.relativePath,
+    before: original,
+    after: replacement
+  }));
 }
 
 function signedOffExample(file: WorkspaceFile): CorpusFewShotExample {

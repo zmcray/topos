@@ -10,6 +10,7 @@ import {
   type ArgumentRole
 } from "../src/domain/blocks";
 import type { WorkspaceInventory } from "../src/domain/scan";
+import { workspaceFile as file } from "./fixtures";
 import { parseWorkspaceInventory } from "../src/domain/topos";
 
 describe("block workspace", () => {
@@ -278,18 +279,5 @@ function inventory(files: WorkspaceInventory["files"]): WorkspaceInventory {
       totalBytes: files.reduce((sum, candidate) => sum + candidate.sizeBytes, 0),
       scannedAt: "2026-06-19T12:00:00.000Z"
     }
-  };
-}
-
-function file(relativePath: string, content: string, modifiedAt?: number): WorkspaceInventory["files"][number] {
-  const parts = relativePath.split("/");
-  return {
-    id: relativePath,
-    relativePath,
-    name: parts.at(-1) ?? relativePath,
-    directory: parts.slice(0, -1).join("/"),
-    sizeBytes: content.length,
-    modifiedAt,
-    content
   };
 }

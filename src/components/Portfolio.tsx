@@ -43,7 +43,7 @@ export function PortfolioBoard({
   );
 }
 
-export function ThesisCard({
+function ThesisCard({
   thesis,
   selected,
   overlap,

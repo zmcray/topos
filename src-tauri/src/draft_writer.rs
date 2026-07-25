@@ -5,6 +5,7 @@ use std::{
 };
 
 use crate::{
+    path_utils::nearest_existing_parent,
     scanner::{canonical_workspace_root, scan_workspace_root, DEFAULT_LIMITS},
     types::{CommandError, WorkspaceInventory},
 };
@@ -56,7 +57,7 @@ pub fn write_draft_to_workspace(
         ));
     }
 
-    if !is_markdown_path(&target_relative) {
+    if !crate::scanner::is_markdown(&target_relative) {
         return Err(CommandError::new(
             "DraftTargetInvalid",
             "Draft target must be a markdown file.",
@@ -128,15 +129,6 @@ fn normalize_relative_path(path: &str, code: &str) -> Result<PathBuf, CommandErr
     }
 
     Ok(normalized)
-}
-
-fn is_markdown_path(path: &Path) -> bool {
-    path.extension()
-        .map(|extension| {
-            let extension = extension.to_string_lossy().to_lowercase();
-            extension == "md" || extension == "markdown"
-        })
-        .unwrap_or(false)
 }
 
 fn ensure_target_under_root(root: &Path, target: &Path) -> Result<(), CommandError> {
@@ -218,17 +210,6 @@ fn validate_existing_target(
     }
 
     Ok(())
-}
-
-fn nearest_existing_parent(path: &Path) -> PathBuf {
-    let mut current = path;
-    while !current.exists() {
-        let Some(parent) = current.parent() else {
-            break;
-        };
-        current = parent;
-    }
-    current.to_path_buf()
 }
 
 #[cfg(test)]

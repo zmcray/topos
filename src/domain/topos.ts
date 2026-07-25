@@ -196,7 +196,9 @@ function groupFilesByThesis(files: WorkspaceFile[]): Map<string, WorkspaceFile[]
     if (!folder) continue;
 
     const key = folder || "loose-notes";
-    grouped.set(key, [...(grouped.get(key) ?? []), file]);
+    const thesisFiles = grouped.get(key);
+    if (thesisFiles) thesisFiles.push(file);
+    else grouped.set(key, [file]);
   }
 
   return grouped;
@@ -530,7 +532,7 @@ function isCiceroChatFile(file: WorkspaceFile): boolean {
 
 // An explicit `stage:` in YAML frontmatter beats any filename inference, so a
 // writer can name files freely without silent misclassification.
-export function frontmatterStage(content: string): StageKey | undefined {
+function frontmatterStage(content: string): StageKey | undefined {
   const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---/.exec(content);
   if (!frontmatter) return undefined;
   const declared = /^stage:\s*["']?([a-z-]+)["']?\s*$/im.exec(frontmatter[1])?.[1];
@@ -631,7 +633,7 @@ function extractResumeContext(artifacts: StageArtifact[], decisionContent = ""):
   };
 }
 
-export function extractHeadings(content: string): Heading[] {
+function extractHeadings(content: string): Heading[] {
   return content
     .split(/\r?\n/)
     .map((line, index) => {

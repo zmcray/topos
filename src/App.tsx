@@ -16,7 +16,6 @@ import {
   compactDecisionText,
   describeBlockForDecision,
   findCreatedThesis,
-  isEditableStage,
   isResearchAutomationStage,
   needsReviewCount,
   normalizeError,
@@ -40,10 +39,7 @@ import {
   buildCanonicalStageWrites,
   createStageBlock,
   defaultRoleForStage,
-  updateStageBlockAssignment,
-  type ArgumentRole,
-  type BlockEditStage,
-  type SpineSlotKey,
+  isBlockEditStage,
   type StageBlock
 } from "./domain/blocks";
 import { buildCiceroStageContext } from "./domain/cicero";
@@ -568,10 +564,10 @@ export function App({ commands = tauriCommands }: AppProps) {
         setVoiceLearningStatus("idle");
         return;
       }
-      await commands.saveStageArtifact(selectedThesis.folder, write.relativePath, write.expectedModifiedAt, write.content);
       setInventory(
-        await commands.appendDecision(
+        await commands.saveStageArtifacts(
           selectedThesis.folder,
+          [write],
           "draft",
           "Applied learned voice rules.",
           "Accepted-edit patterns were promoted into voice-rules.md."
@@ -643,29 +639,6 @@ export function App({ commands = tauriCommands }: AppProps) {
     }
   }
 
-  function createBlock(input: { stage: BlockEditStage; argumentRole: ArgumentRole; spineSlot?: SpineSlotKey; content: string }) {
-    if (!selectedThesis) return;
-    try {
-      const block = createStageBlock(selectedThesis, input);
-      setEditableBlocks((blocks) => [...blocks, { ...block, order: blocks.length + 1 }]);
-      setSelectedBlockId(block.id);
-      setBlockSaveStatus("dirty");
-      setBlockSaveError(undefined);
-    } catch (caught) {
-      setBlockSaveError(normalizeError(caught));
-    }
-  }
-
-  function updateBlock(blockId: string, input: { stage?: BlockEditStage; argumentRole?: ArgumentRole; spineSlot?: SpineSlotKey; content?: string }) {
-    try {
-      setEditableBlocks((blocks) => blocks.map((block) => (block.id === blockId ? updateStageBlockAssignment(block, input) : block)));
-      setBlockSaveStatus("dirty");
-      setBlockSaveError(undefined);
-    } catch (caught) {
-      setBlockSaveError(normalizeError(caught));
-    }
-  }
-
   async function saveBlocks(
     blocks = editableBlocks,
     decision = "Updated block workspace.",
@@ -725,13 +698,14 @@ export function App({ commands = tauriCommands }: AppProps) {
     setPremiseSaveStatus("saving");
     setPremiseError(undefined);
     try {
+      const retainedBlocks = editableBlocks.filter((candidate) => candidate.stage !== "premise");
       const block = createStageBlock(selectedThesis, {
         stage: "premise",
         argumentRole: "thesis",
+        order: retainedBlocks.length + 1,
         content
       });
-      const retainedBlocks = editableBlocks.filter((candidate) => candidate.stage !== "premise");
-      const nextBlocks = [...retainedBlocks, { ...block, order: retainedBlocks.length + 1 }];
+      const nextBlocks = [...retainedBlocks, block];
       setEditableBlocks(nextBlocks);
       setSelectedBlockId(block.id);
       const previous = selectedThesis.stageArtifacts.find((artifact) => artifact.stage === "premise");
@@ -747,18 +721,19 @@ export function App({ commands = tauriCommands }: AppProps) {
   }
 
   async function saveFocusedStage(stage: StageKey, content: string) {
-    if (!selectedThesis || !isEditableStage(stage) || focusedSaveStatus === "saving") return;
+    if (!selectedThesis || !isBlockEditStage(stage) || focusedSaveStatus === "saving") return;
 
     setFocusedSaveStatus("saving");
     setFocusedError(undefined);
     try {
+      const retainedBlocks = editableBlocks.filter((candidate) => candidate.stage !== stage);
       const block = createStageBlock(selectedThesis, {
         stage,
         argumentRole: defaultRoleForStage(stage),
+        order: retainedBlocks.length + 1,
         content
       });
-      const retainedBlocks = editableBlocks.filter((candidate) => candidate.stage !== stage);
-      const nextBlocks = [...retainedBlocks, { ...block, order: retainedBlocks.length + 1 }];
+      const nextBlocks = [...retainedBlocks, block];
       setEditableBlocks(nextBlocks);
       setSelectedBlockId(block.id);
       const previous = selectedThesis.stageArtifacts.find((artifact) => artifact.stage === stage);
@@ -796,14 +771,15 @@ export function App({ commands = tauriCommands }: AppProps) {
     setResearchSaveStatus("saving");
     setResearchSaveError(undefined);
     try {
-      let nextInventory = await commands.saveStageArtifact(
+      const nextInventory = await commands.saveStageArtifacts(
         selectedThesis.folder,
-        researchAutomation.targetRelativePath,
-        researchAutomation.expectedModifiedAt,
-        researchAutomation.briefMarkdown
-      );
-      nextInventory = await commands.appendDecision(
-        selectedThesis.folder,
+        [
+          {
+            relativePath: researchAutomation.targetRelativePath,
+            expectedModifiedAt: researchAutomation.expectedModifiedAt,
+            content: researchAutomation.briefMarkdown
+          }
+        ],
         "research",
         "Generated proof-dossier research brief.",
         "Topos derived local research-for, research-against, verification, and source-intake tasks from the thesis context."
@@ -1083,14 +1059,11 @@ export function App({ commands = tauriCommands }: AppProps) {
         {activeScreen === "cicero-setup" ? (
           <CiceroSetupScreen
             providerState={ciceroProviderState}
-            provider={ciceroProvider}
             model={ciceroModel}
-            apiKey={ciceroApiKey}
             settingsStatus={ciceroSettingsStatus}
             settingsError={ciceroSettingsError}
             onProviderChange={updateCiceroProvider}
             onModelChange={setCiceroModel}
-            onApiKeyChange={setCiceroApiKey}
             onSaveSettings={() => void saveCiceroSettings()}
           />
         ) : selectedThesis ? (

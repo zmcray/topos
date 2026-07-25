@@ -72,18 +72,21 @@ export function buildThesisOverlaps(theses: Thesis[]): ThesisOverlapIndex {
 
   const byThesisId = new Map<string, ThesisOverlap[]>();
   for (const pair of pairs) {
-    byThesisId.set(pair.thesisId, [...(byThesisId.get(pair.thesisId) ?? []), pair]);
-    byThesisId.set(pair.otherThesisId, [
-      ...(byThesisId.get(pair.otherThesisId) ?? []),
-      {
-        thesisId: pair.otherThesisId,
-        thesisTitle: pair.otherTitle,
-        otherThesisId: pair.thesisId,
-        otherTitle: pair.thesisTitle,
-        score: pair.score,
-        sharedConcepts: pair.sharedConcepts
-      }
-    ]);
+    const leftOverlaps = byThesisId.get(pair.thesisId);
+    if (leftOverlaps) leftOverlaps.push(pair);
+    else byThesisId.set(pair.thesisId, [pair]);
+
+    const reversePair = {
+      thesisId: pair.otherThesisId,
+      thesisTitle: pair.otherTitle,
+      otherThesisId: pair.thesisId,
+      otherTitle: pair.thesisTitle,
+      score: pair.score,
+      sharedConcepts: pair.sharedConcepts
+    };
+    const rightOverlaps = byThesisId.get(pair.otherThesisId);
+    if (rightOverlaps) rightOverlaps.push(reversePair);
+    else byThesisId.set(pair.otherThesisId, [reversePair]);
   }
 
   for (const [thesisId, overlaps] of byThesisId) {

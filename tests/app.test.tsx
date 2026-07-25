@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { App } from "../src/App";
 import type { ToposCommands } from "../src/tauri";
 import type { WorkspaceInventory } from "../src/domain/scan";
+import { workspaceFile as file } from "./fixtures";
 
 describe("App", () => {
   it("renders sample theses before a workspace is selected", async () => {
@@ -198,8 +199,7 @@ describe("App", () => {
         lastStage: "proof"
       }),
       scanWorkspace: vi.fn().mockResolvedValue(researchInventory()),
-      saveStageArtifact: vi.fn().mockResolvedValue(saved),
-      appendDecision: vi.fn().mockResolvedValue(saved)
+      saveStageArtifacts: vi.fn().mockResolvedValue(saved)
     });
 
     render(<App commands={fakeCommands} />);
@@ -208,18 +208,19 @@ describe("App", () => {
     fireEvent.click(within(panel).getByRole("button", { name: "Write research brief" }));
 
     await waitFor(() =>
-      expect(fakeCommands.saveStageArtifact).toHaveBeenCalledWith(
+      expect(fakeCommands.saveStageArtifacts).toHaveBeenCalledWith(
         "operator",
-        "operator/research.md",
-        42,
-        expect.stringContaining("## Research for")
+        [
+          expect.objectContaining({
+            relativePath: "operator/research.md",
+            expectedModifiedAt: 42,
+            content: expect.stringContaining("## Research for")
+          })
+        ],
+        "research",
+        "Generated proof-dossier research brief.",
+        expect.stringContaining("Topos derived local research-for")
       )
-    );
-    expect(fakeCommands.appendDecision).toHaveBeenCalledWith(
-      "operator",
-      "research",
-      "Generated proof-dossier research brief.",
-      expect.stringContaining("Topos derived local research-for")
     );
   });
 
@@ -266,8 +267,7 @@ describe("App", () => {
         lastStage: "draft"
       }),
       scanWorkspace: vi.fn().mockResolvedValue(draftInventory),
-      saveStageArtifact: vi.fn().mockResolvedValue(draftInventory),
-      appendDecision: vi.fn().mockResolvedValue(draftInventory)
+      saveStageArtifacts: vi.fn().mockResolvedValue(draftInventory)
     });
 
     render(<App commands={fakeCommands} />);
@@ -276,18 +276,19 @@ describe("App", () => {
     fireEvent.click(within(panel).getByRole("button", { name: /Add to voice rules/ }));
 
     await waitFor(() =>
-      expect(fakeCommands.saveStageArtifact).toHaveBeenCalledWith(
+      expect(fakeCommands.saveStageArtifacts).toHaveBeenCalledWith(
         "operator",
-        "operator/voice-rules.md",
-        undefined,
-        expect.stringContaining("## Learned from accepted edits")
+        [
+          expect.objectContaining({
+            relativePath: "operator/voice-rules.md",
+            expectedModifiedAt: undefined,
+            content: expect.stringContaining("## Learned from accepted edits")
+          })
+        ],
+        "draft",
+        "Applied learned voice rules.",
+        expect.any(String)
       )
-    );
-    expect(fakeCommands.appendDecision).toHaveBeenCalledWith(
-      "operator",
-      "draft",
-      "Applied learned voice rules.",
-      expect.any(String)
     );
   });
 
@@ -1285,20 +1286,6 @@ function inventoryWithFiles(files: WorkspaceInventory["files"]): WorkspaceInvent
       totalBytes: files.reduce((sum, candidate) => sum + candidate.sizeBytes, 0),
       scannedAt: "2026-06-17T12:00:00.000Z"
     }
-  };
-}
-
-function file(relativePath: string, content: string, modifiedAt?: number): WorkspaceInventory["files"][number] {
-  const parts = relativePath.split("/");
-  const name = parts.at(-1) ?? relativePath;
-  return {
-    id: relativePath,
-    relativePath,
-    name,
-    directory: parts.slice(0, -1).join("/"),
-    sizeBytes: content.length,
-    modifiedAt,
-    content
   };
 }
 

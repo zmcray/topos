@@ -7,6 +7,7 @@ import {
   insertDraftNote
 } from "../src/domain/draft";
 import type { WorkspaceInventory } from "../src/domain/scan";
+import { workspaceFile as file } from "./fixtures";
 import { parseWorkspaceInventory } from "../src/domain/topos";
 
 const baseInventory = (files: WorkspaceInventory["files"], workspacePath = "/tmp/topos"): WorkspaceInventory => ({
@@ -98,17 +99,3 @@ describe("draft canvas domain", () => {
     expect(() => applyDraftProposal("tiny", proposal, "accept")).toThrow(/invalid/i);
   });
 });
-
-function file(relativePath: string, content: string, modifiedAt?: number): WorkspaceInventory["files"][number] {
-  const parts = relativePath.split("/");
-  const name = parts.at(-1) ?? relativePath;
-  return {
-    id: relativePath,
-    relativePath,
-    name,
-    directory: parts.slice(0, -1).join("/"),
-    sizeBytes: content.length,
-    modifiedAt,
-    content
-  };
-}

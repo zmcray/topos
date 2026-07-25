@@ -51,7 +51,7 @@ export interface ToposCommands {
   clearWorkspace(): Promise<AppState>;
 }
 
-export const isTauriRuntime = (): boolean =>
+const isTauriRuntime = (): boolean =>
   typeof window !== "undefined" && Boolean(window.__TAURI_INTERNALS__);
 
 async function invokeOrThrow<T>(command: string, args?: Record<string, unknown>): Promise<T> {

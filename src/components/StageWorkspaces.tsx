@@ -9,17 +9,18 @@ import {
   formatSpineBlockContent,
   formatSpineSlotStatus,
   formatStageReviewSummary,
-  isEditableStage,
   spineSlotPrompt,
   uniqueSpineBlocks,
   type AppError,
-  type ChatMessage
+  type ChatMessage,
+  type SaveStatus
 } from "../app-helpers";
-import type { BlockWorkspace } from "../domain/blocks";
+import { isBlockEditStage, type BlockWorkspace } from "../domain/blocks";
 import type { CiceroStageContext } from "../domain/cicero";
 import type { CiceroActionProposal, CiceroProviderState } from "../domain/cicero-live";
 import type { ResearchAutomation } from "../domain/research";
 import { STAGE_LABELS, type StageKey, type Thesis } from "../domain/topos";
+import { InlineError } from "./InlineError";
 import { ResearchAutomationPanel } from "./Panels";
 
 export function StageChatPanel({
@@ -62,19 +63,19 @@ export function StageChatPanel({
   error?: AppError;
   isStreaming: boolean;
   researchAutomation?: ResearchAutomation;
-  researchSaveStatus: "idle" | "saving" | "saved";
+  researchSaveStatus: SaveStatus;
   researchSaveError?: AppError;
   onSend(message: string): void;
   onCaptureThought(content: string): void;
   onImportDocuments(): void;
-  captureSaveStatus: "idle" | "saving" | "saved";
+  captureSaveStatus: SaveStatus;
   captureImportStatus: "idle" | "importing" | "imported";
   captureError?: AppError;
   onSavePremise(content: string): void;
-  premiseSaveStatus: "idle" | "saving" | "saved";
+  premiseSaveStatus: SaveStatus;
   premiseError?: AppError;
   onSaveFocusedStage(stage: StageKey, content: string): void;
-  focusedSaveStatus: "idle" | "saving" | "saved";
+  focusedSaveStatus: SaveStatus;
   focusedError?: AppError;
   onSaveResearchBrief(): void;
   onSelectStage(stage: StageKey): void;
@@ -141,7 +142,7 @@ export function StageChatPanel({
   );
 }
 
-export function FocusedStageWorkspace({
+function FocusedStageWorkspace({
   activeStage,
   selectedStage,
   context,
@@ -172,10 +173,10 @@ export function FocusedStageWorkspace({
   blockWorkspace?: BlockWorkspace;
   error?: AppError;
   isStreaming: boolean;
-  saveStatus: "idle" | "saving" | "saved";
+  saveStatus: SaveStatus;
   reviewSummary?: string;
   researchAutomation?: ResearchAutomation;
-  researchSaveStatus: "idle" | "saving" | "saved";
+  researchSaveStatus: SaveStatus;
   researchSaveError?: AppError;
   onSaveStage(stage: StageKey, content: string): void;
   onSend(message: string): void;
@@ -192,7 +193,7 @@ export function FocusedStageWorkspace({
   }, [activeStage?.relativePath, activeStage?.modifiedAt, landedText]);
 
   const trimmedEntry = entry.trim();
-  const canSave = Boolean(trimmedEntry) && isEditableStage(selectedStage) && saveStatus !== "saving";
+  const canSave = Boolean(trimmedEntry) && isBlockEditStage(selectedStage) && saveStatus !== "saving";
   const canAsk = Boolean(trimmedEntry) && !isStreaming && providerState.status !== "blocked";
 
   function askCicero() {
@@ -217,7 +218,7 @@ export function FocusedStageWorkspace({
         <div className="focused-actions">
           <span>{focusedStageStatusLabel(selectedStage, saveStatus, Boolean(landedText))}</span>
           <div>
-            {isEditableStage(selectedStage) ? (
+            {isBlockEditStage(selectedStage) ? (
               <button type="button" onClick={() => onSaveStage(selectedStage, trimmedEntry)} disabled={!canSave}>
                 <Save size={16} />
                 Save {STAGE_LABELS[selectedStage].toLowerCase()}
@@ -238,14 +239,7 @@ export function FocusedStageWorkspace({
             </span>
           </div>
         ) : null}
-        {error ? (
-          <div className="inline-error">
-            <AlertTriangle size={16} />
-            <span>
-              <strong>{error.code}</strong> {error.message}
-            </span>
-          </div>
-        ) : null}
+        {error ? <InlineError error={error} /> : null}
       </section>
 
       {researchAutomation ? (
@@ -261,12 +255,7 @@ export function FocusedStageWorkspace({
 
       <section className="capture-conversation" aria-label={`${STAGE_LABELS[selectedStage]} conversation`}>
         {messages.length ? (
-          messages.map((message) => (
-            <div key={message.id} className={`chat-message ${message.role}`}>
-              <strong>{message.role === "user" ? "You" : "Cicero"}</strong>
-              <p>{message.text || (message.streaming ? "Streaming..." : "")}</p>
-            </div>
-          ))
+          <ConversationMessages messages={messages} />
         ) : (
           <p className="rule-empty">{context.contextSignal}</p>
         )}
@@ -303,7 +292,7 @@ export function FocusedStageWorkspace({
   );
 }
 
-export function SpineOutline({ workspace }: { workspace: BlockWorkspace }) {
+function SpineOutline({ workspace }: { workspace: BlockWorkspace }) {
   const spineBlocks = workspace.blocks.filter((block) => block.stage === "spine");
   const spineSlots = workspace.spine.slots.map((slot) => {
     const blocks = uniqueSpineBlocks(spineBlocks.filter((block) => block.spineSlot === slot.key));
@@ -351,7 +340,7 @@ export function SpineOutline({ workspace }: { workspace: BlockWorkspace }) {
   );
 }
 
-export function CaptureWorkspace({
+function CaptureWorkspace({
   activeStage,
   providerState,
   messages,
@@ -368,7 +357,7 @@ export function CaptureWorkspace({
   messages: ChatMessage[];
   error?: AppError;
   isStreaming: boolean;
-  saveStatus: "idle" | "saving" | "saved";
+  saveStatus: SaveStatus;
   importStatus: "idle" | "importing" | "imported";
   onCaptureThought(content: string): void;
   onSend(message: string): void;
@@ -429,31 +418,19 @@ export function CaptureWorkspace({
             </button>
           </div>
         </div>
-        {error ? (
-          <div className="inline-error">
-            <AlertTriangle size={16} />
-            <span>
-              <strong>{error.code}</strong> {error.message}
-            </span>
-          </div>
-        ) : null}
+        {error ? <InlineError error={error} /> : null}
       </section>
 
       {messages.length ? (
         <section className="capture-conversation" aria-label="Capture conversation">
-          {messages.map((message) => (
-            <div key={message.id} className={`chat-message ${message.role}`}>
-              <strong>{message.role === "user" ? "You" : "Cicero"}</strong>
-              <p>{message.text || (message.streaming ? "Streaming..." : "")}</p>
-            </div>
-          ))}
+          <ConversationMessages messages={messages} />
         </section>
       ) : null}
     </section>
   );
 }
 
-export function PremiseWorkspace({
+function PremiseWorkspace({
   activeStage,
   messages,
   error,
@@ -467,7 +444,7 @@ export function PremiseWorkspace({
   messages: ChatMessage[];
   error?: AppError;
   isStreaming: boolean;
-  saveStatus: "idle" | "saving" | "saved";
+  saveStatus: SaveStatus;
   providerState: CiceroProviderState;
   onSavePremise(content: string): void;
   onSend(message: string): void;
@@ -514,27 +491,23 @@ export function PremiseWorkspace({
             </button>
           </div>
         </div>
-        {error ? (
-          <div className="inline-error">
-            <AlertTriangle size={16} />
-            <span>
-              <strong>{error.code}</strong> {error.message}
-            </span>
-          </div>
-        ) : null}
+        {error ? <InlineError error={error} /> : null}
       </section>
 
       {messages.length ? (
         <section className="capture-conversation" aria-label="Premise conversation">
-          {messages.map((message) => (
-            <div key={message.id} className={`chat-message ${message.role}`}>
-              <strong>{message.role === "user" ? "You" : "Cicero"}</strong>
-              <p>{message.text || (message.streaming ? "Streaming..." : "")}</p>
-            </div>
-          ))}
+          <ConversationMessages messages={messages} />
         </section>
       ) : null}
     </section>
   );
 }
 
+function ConversationMessages({ messages }: { messages: ChatMessage[] }) {
+  return messages.map((message) => (
+    <div key={message.id} className={`chat-message ${message.role}`}>
+      <strong>{message.role === "user" ? "You" : "Cicero"}</strong>
+      <p>{message.text || (message.streaming ? "Streaming..." : "")}</p>
+    </div>
+  ));
+}

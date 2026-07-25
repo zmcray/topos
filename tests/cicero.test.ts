@@ -12,6 +12,7 @@ import {
   buildStructuredActionProposals
 } from "../src/domain/cicero-live";
 import type { WorkspaceInventory } from "../src/domain/scan";
+import { workspaceFileWithoutModifiedAt as file } from "./fixtures";
 import { STAGES, parseWorkspaceInventory } from "../src/domain/topos";
 
 const baseInventory = (files: WorkspaceInventory["files"]): WorkspaceInventory => ({
@@ -283,16 +284,3 @@ describe("Cicero stage context", () => {
     expect(prompt).toContain("Operators win because cadence compounds judgment");
   });
 });
-
-function file(relativePath: string, content: string): WorkspaceInventory["files"][number] {
-  const parts = relativePath.split("/");
-  const name = parts.at(-1) ?? relativePath;
-  return {
-    id: relativePath,
-    relativePath,
-    name,
-    directory: parts.slice(0, -1).join("/"),
-    sizeBytes: content.length,
-    content
-  };
-}

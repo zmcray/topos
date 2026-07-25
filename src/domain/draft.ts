@@ -1,4 +1,5 @@
 import type { Thesis } from "./topos";
+import { hashText } from "./text";
 
 export interface DraftCanvasState {
   artifactId?: string;
@@ -135,12 +136,4 @@ function isValidProposal(content: string, proposal: DraftProposal): boolean {
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
-}
-
-function hashText(value: string): string {
-  let hash = 0;
-  for (let index = 0; index < value.length; index += 1) {
-    hash = (hash * 31 + value.charCodeAt(index)) >>> 0;
-  }
-  return hash.toString(36);
 }

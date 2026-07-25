@@ -1,6 +1,6 @@
-import { AlertTriangle, Check, Save, Sparkles, StickyNote, X } from "lucide-react";
+import { Check, Save, Sparkles, StickyNote, X } from "lucide-react";
 
-import type { AppError } from "../app-helpers";
+import type { AppError, BlockSaveStatus } from "../app-helpers";
 import {
   draftWordCount,
   type DraftCanvasState,
@@ -8,6 +8,7 @@ import {
   type DraftSelection
 } from "../domain/draft";
 import { MarkdownEditor } from "./MarkdownEditor";
+import { InlineError } from "./InlineError";
 
 export function DraftCanvas({
   state,
@@ -36,7 +37,7 @@ export function DraftCanvas({
   selection: DraftSelection;
   note: string;
   proposal?: DraftProposal;
-  status: "idle" | "dirty" | "saving" | "saved";
+  status: BlockSaveStatus;
   error?: AppError;
   decisionStatus: "idle" | "capturing" | "captured" | "error";
   decisionError?: AppError;
@@ -117,23 +118,9 @@ export function DraftCanvas({
 
       {decisionLabel ? <div className="decision-status">{decisionLabel}</div> : null}
 
-      {error ? (
-        <div className="inline-error">
-          <AlertTriangle size={16} />
-          <span>
-            <strong>{error.code}</strong> {error.message}
-          </span>
-        </div>
-      ) : null}
+      {error ? <InlineError error={error} /> : null}
 
-      {decisionError ? (
-        <div className="inline-error">
-          <AlertTriangle size={16} />
-          <span>
-            <strong>{decisionError.code}</strong> {decisionError.message}
-          </span>
-        </div>
-      ) : null}
+      {decisionError ? <InlineError error={decisionError} /> : null}
 
       <MarkdownEditor
         ariaLabel="Draft markdown"

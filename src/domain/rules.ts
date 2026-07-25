@@ -1,5 +1,7 @@
 import type { WorkspaceFile, WorkspaceInventory } from "./scan";
 import type { Thesis } from "./topos";
+import { parseAcceptedEditPairs } from "./decisions";
+import { dedupeBy, hashText } from "./text";
 
 export type VoiceRuleSourceKind = "ai-tells" | "voice-and-style" | "custom";
 export type VoiceRulesStatus = "no-rules" | "clean" | "violations";
@@ -150,29 +152,9 @@ function sourceFor(file: WorkspaceFile): (VoiceRuleSource & { file: WorkspaceFil
 }
 
 function parseAcceptedEditSuggestions(file: WorkspaceFile): VoiceLearningSuggestion[] {
-  const suggestions: VoiceLearningSuggestion[] = [];
-  let original: string | undefined;
-  let replacement: string | undefined;
-
-  for (const line of file.content.split(/\r?\n/)) {
-    const trimmed = line.trim();
-    if (/^- Original:\s*/i.test(trimmed)) {
-      original = trimmed.replace(/^- Original:\s*/i, "").trim();
-      continue;
-    }
-    if (/^- Replacement:\s*/i.test(trimmed)) {
-      replacement = trimmed.replace(/^- Replacement:\s*/i, "").trim();
-    }
-
-    if (original && replacement) {
-      const suggestion = buildSuggestion(file.relativePath, original, replacement);
-      if (suggestion) suggestions.push(suggestion);
-      original = undefined;
-      replacement = undefined;
-    }
-  }
-
-  return suggestions;
+  return parseAcceptedEditPairs(file.content)
+    .map(({ original, replacement }) => buildSuggestion(file.relativePath, original, replacement))
+    .filter((suggestion): suggestion is VoiceLearningSuggestion => Boolean(suggestion));
 }
 
 function buildSuggestion(sourcePath: string, original: string, replacement: string): VoiceLearningSuggestion | undefined {
@@ -238,13 +220,7 @@ function existingVoiceRuleTexts(inventory: WorkspaceInventory, targetPath: strin
 }
 
 function dedupeSuggestions(suggestions: VoiceLearningSuggestion[]): VoiceLearningSuggestion[] {
-  const seen = new Set<string>();
-  return suggestions.filter((suggestion) => {
-    const key = normalizeRuleText(suggestion.ruleText);
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
+  return dedupeBy(suggestions, (suggestion) => normalizeRuleText(suggestion.ruleText));
 }
 
 function sourceLabel(kind: VoiceRuleSourceKind): string {
@@ -296,24 +272,18 @@ function extractLiteralPattern(label: string): string | undefined {
 }
 
 function dedupeRules(rules: VoiceRule[]): VoiceRule[] {
-  const seen = new Set<string>();
-  return rules.filter((rule) => {
-    const key = `${rule.sourcePath}:${rule.pattern.toLowerCase()}`;
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
+  return dedupeBy(rules, (rule) => `${rule.sourcePath}:${rule.pattern.toLowerCase()}`);
 }
 
 function findViolations(draftText: string, rules: VoiceRule[]): VoiceRuleViolation[] {
-  const lines = draftText.split(/\r?\n/);
+  const lines = draftText.split(/\r?\n/).map((line) => ({ original: line, lower: line.toLowerCase() }));
   const violations: VoiceRuleViolation[] = [];
 
   for (const rule of rules) {
     const pattern = rule.pattern.toLowerCase();
     for (let index = 0; index < lines.length; index += 1) {
       const line = lines[index];
-      const matchIndex = line.toLowerCase().indexOf(pattern);
+      const matchIndex = line.lower.indexOf(pattern);
       if (matchIndex === -1) continue;
 
       violations.push({
@@ -322,8 +292,8 @@ function findViolations(draftText: string, rules: VoiceRule[]): VoiceRuleViolati
         sourcePath: rule.sourcePath,
         ruleLabel: rule.label,
         line: index + 1,
-        match: line.slice(matchIndex, matchIndex + rule.pattern.length),
-        excerpt: compactLine(line)
+        match: line.original.slice(matchIndex, matchIndex + rule.pattern.length),
+        excerpt: compactLine(line.original)
       });
     }
   }
@@ -351,12 +321,4 @@ function normalizeComparable(value: string): string {
 
 function escapeRuleText(value: string): string {
   return value.replace(/"/g, "'");
-}
-
-function hashText(value: string): string {
-  let hash = 0;
-  for (let index = 0; index < value.length; index += 1) {
-    hash = (hash * 31 + value.charCodeAt(index)) >>> 0;
-  }
-  return hash.toString(36);
 }

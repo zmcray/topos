@@ -149,7 +149,7 @@ export function StagePipeline({
   );
 }
 
-export function StageStateIcon({
+function StageStateIcon({
   artifact,
   isActive
 }: {

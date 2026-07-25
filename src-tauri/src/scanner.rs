@@ -265,7 +265,7 @@ fn report_budget(state: &mut ScanState, message: &str, path: Option<String>) {
         .push(ScanDiagnostic::warning("ScanBudgetExceeded", message, path));
 }
 
-fn is_markdown(path: &Path) -> bool {
+pub(crate) fn is_markdown(path: &Path) -> bool {
     path.extension()
         .map(|extension| {
             let extension = extension.to_string_lossy().to_lowercase();
