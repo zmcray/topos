@@ -63,7 +63,7 @@ blockquote { font: 400 17px/1.45 var(--serif); color: var(--soft); border-left: 
 .button.chosen { border-color: var(--amber); }
 .button:disabled { background: var(--panel); border-color: var(--soft-line); color: var(--muted); }
 .button.bare:disabled { background: none; border-color: transparent; }
-.link { min-height: 32px; padding: 4px 0; text-align: left; color: var(--soft); text-decoration: underline; text-decoration-color: var(--amber); text-underline-offset: 3px; font-size: 14px; }
+.link { white-space: nowrap; min-height: 32px; padding: 4px 0; text-align: left; color: var(--soft); text-decoration: underline; text-decoration-color: var(--amber); text-underline-offset: 3px; font-size: 14px; }
 .sources .link { flex: none; }
 .link:hover { color: var(--text); }
 .link.danger { color: var(--error); text-decoration-color: var(--error); }
@@ -114,27 +114,23 @@ textarea::placeholder, input::placeholder { color: var(--muted); opacity: 1; }
 .mark i { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--amber); }
 .mark.active i { background: var(--amber); }
 
-/* The argument, drawn. Solid is dealt with, dim is untested, an outline is a hole. */
-.bar { display: grid; grid-template-rows: repeat(3, 1fr); gap: 4px; width: 5px; justify-items: center; }
-.bar.one { grid-template-rows: 1fr; }
-.bar i { width: 3px; min-height: 10px; border-radius: 2px; transition: background 220ms ease-out; }
-.bar.key i { width: 5px; }
-.bar .solid { background: var(--soft); }
-.bar .filled { background: var(--moss); opacity: 0.75; }
-.bar .hole { border: 1px solid var(--muted); }
-.bar .hole.first { border-color: var(--amber); width: 5px; }
-.bars { display: inline-flex; gap: 10px; }
+/* The argument, drawn. Solid is dealt with, an outline is still open, and the first hole is amber. */
+.bar { display: grid; grid-template-columns: repeat(3, 14px); gap: 3px; align-items: center; }
+.bar i { display: block; height: 5px; border-radius: 2px; border: 1px solid var(--muted); transition: background 220ms ease-out; }
+.bar .solid i { background: var(--soft); border-color: var(--soft); }
+.bar .hole.first i { border-color: var(--amber); }
+.bar.named { grid-template-columns: repeat(3, 1fr); gap: 5px; color: var(--muted); font-size: 12px; line-height: 1.4; }
+.bar.named i { margin-bottom: 4px; }
+.bar.named .solid { color: var(--soft); }
+.bar.named .first { color: var(--amber); }
+.bars { display: inline-flex; flex-wrap: wrap; gap: 6px 12px; }
 .bars:empty { display: none; }
-.bars .bar { grid-template: 5px / repeat(3, minmax(6px, 16px)); width: auto; gap: 2px; align-items: center; justify-items: stretch; }
-.bars .bar i, .bars .bar .hole.first { width: auto; min-height: 0; height: 3px; }
-.bars .bar .hole { height: 5px; }
-.bars .bar.key i { width: auto; height: 5px; }
 
 .rail { font-size: 14px; display: none; align-content: start; gap: 22px; }
-.railclaim { font: 400 17px/1.4 var(--serif); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+.railclaim { font: 400 17px/1.4 var(--serif); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 8; overflow: hidden; }
 .rail ol { display: grid; gap: 18px; }
-.rail li button { display: grid; grid-template-columns: 5px 1fr; gap: 14px; width: 100%; min-height: 44px; }
-.rail .what { display: grid; gap: 3px; align-content: start; }
+.rail li button { display: grid; gap: 6px; width: 100%; min-height: 44px; align-content: start; }
+.says-good { color: var(--soft); font-size: 13px; }
 .because { font: 400 15px/1.35 var(--serif); color: var(--soft); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 .against { color: var(--soft); }
 .rail button:hover .because, .rail button:hover .against, .railclaim:hover { color: #fff; }
@@ -177,16 +173,17 @@ textarea::placeholder, input::placeholder { color: var(--muted); opacity: 1; }
 .save { color: var(--muted); font-size: 13px; text-align: right; max-width: 46ch; }
 .save.failed, .save.too-big { color: var(--warning); }
 .save .link { margin-left: 8px; }
-.stuck { position: sticky; top: 0; background: var(--bg); z-index: 5; }
+.stuck { margin-inline: -20px; padding-inline: 20px; position: sticky; top: 0; background: var(--bg); z-index: 5; }
 .path { display: grid; grid-template-columns: repeat(4, 1fr); border-block: 1px solid var(--soft-line); }
 .path button { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 8px 4px; color: var(--muted); font-size: 14px; border-bottom: 2px solid transparent; margin-bottom: -1px; }
 .path button:hover { color: var(--text); }
 .path [aria-current] { color: var(--text); border-bottom-color: var(--amber); font-weight: 500; }
 .strip { display: flex; align-items: center; justify-content: space-between; gap: 16px; border-bottom: 1px solid var(--soft-line); }
+.strip > button, .rail button:not(.icon) { padding-inline: 0; }
 .strip > button { min-height: 44px; display: inline-flex; align-items: center; gap: 6px; }
-.strip .drawing { flex: none; max-width: 55%; overflow: hidden; }
+.strip .drawing { flex: none; color: var(--soft); font-size: 13px; text-decoration: underline; text-decoration-color: var(--amber); text-underline-offset: 3px; }
 .nextmove { min-width: 0; color: var(--amber); font-size: 13px; font-weight: 500; }
-.nextmove span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nextmove span { line-height: 1.3; }
 .nextmove svg { flex: none; }
 .sheet { width: min(460px, 100vw); max-width: none; max-height: 82vh; margin: auto auto 0; padding: 20px 22px calc(28px + env(safe-area-inset-bottom)); overflow-y: auto; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-bottom: 0; border-radius: 18px 18px 0 0; }
 .sheet[open] { display: grid; }
@@ -230,8 +227,7 @@ textarea::placeholder, input::placeholder { color: var(--muted); opacity: 1; }
 .reason .n { font: 13px var(--mono); color: var(--amber); }
 .reason .what { font: 400 19px/1.35 var(--serif); }
 .state { color: var(--soft); font-size: 13px; }
-button.state { display: grid; justify-items: end; align-self: start; padding-top: 14px; }
-.state.open, .state .open { color: var(--warning); }
+.state.open { color: var(--warning); }
 .reason .inner { display: grid; gap: 24px; padding: 2px 18px 10px 43px; }
 .field { display: grid; gap: 12px; }
 .field .row { align-items: center; }
@@ -286,6 +282,14 @@ button.state { display: grid; justify-items: end; align-self: start; padding-top
 .quote:hover { color: var(--text); }
 .notesheet { position: fixed; inset: auto 0 0; z-index: 6; max-height: 60vh; overflow-y: auto; background: var(--raised); border-top: 1px solid var(--amber); padding: 4px 8px calc(12px + env(safe-area-inset-bottom)) 20px; display: grid; }
 .notesheet .icon { position: relative; z-index: 1; justify-self: end; margin-bottom: -40px; }
+.draft:has(.cm-focused) .notesheet blockquote, .draft:has(.cm-focused) .notesheet .row, .draft:has(.cm-focused) .notesheet .eyebrow { display: none; }
+.draft:has(.cm-focused) .notesheet .note p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 14px; }
+.draft:has(.cm-focused) .notesheet .note { padding: 6px 0 0; }
+.nowsays { display: block; font: 400 17px/1.45 var(--serif); color: var(--text); margin-top: 4px; }
+.partname .link { white-space: nowrap; }
+.answerable { display: grid; gap: 4px; }
+.offers > summary { margin-bottom: 4px; }
+.offers .offer + .offer { margin-top: 10px; }
 .notesheet .note { border: 0; padding: 12px 0; background: none; }
 .notesheet .note p, .notesheet blockquote { margin-right: 44px; }
 .material { display: grid; gap: 2px; padding: 10px 0; justify-items: start; }
@@ -338,7 +342,7 @@ details strong { font-weight: 500; color: var(--text); }
   .part { margin-left: -12px; padding-left: 10px; }
   .reason .head { grid-template-columns: auto 1fr; }
   .reason .state { grid-column: 2; }
-  button.state { display: flex; gap: 14px; align-items: baseline; padding: 0; }
+  .reason.open .head { grid-template-columns: auto 1fr auto; }
   .reason .inner { padding-left: 18px; }
   .link { min-height: 44px; }
 }

@@ -63,7 +63,6 @@ export function fileName(piece: Piece): string {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
-    .slice(0, 60)
-    .replace(/-+$/, "");
+    .replace(/^(.{0,60})(-.*)?$/, "$1");
   return `${slug || "paper"}.md`;
 }

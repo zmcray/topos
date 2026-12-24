@@ -4,15 +4,17 @@ import type { Piece } from "../model";
 import { holeCount, lineOf, nextMove, oppositionState, type Line, type Part } from "../path";
 import type { StepProps } from "./Room";
 
-const PART_WORDS: Record<Part, string> = { solid: "done", filled: "not tested", hole: "missing or weak" };
+const PART_WORDS: Record<Part, string> = { solid: "done", filled: "not settled yet", hole: "missing or weak" };
 
-/** One reason, drawn in 3 pieces: proof, answer, page. A hole in the argument is a hole in the drawing. */
-function Bar({ line }: { line: Line }) {
-  const parts = [line.proof, line.answer, line.page];
-  const first = parts.indexOf("hole");
+/** One reason in 3 pieces. Solid is dealt with, an outline is still open, and the first hole is amber. */
+function Bar({ line, named }: { line: Line; named?: boolean }) {
+  const parts = { Proof: line.proof, Answer: line.answer, Page: line.page };
+  const first = Object.values(parts).indexOf("hole");
   return (
-    <span className={line.keystone ? "bar key" : "bar"} aria-hidden="true">
-      {parts.map((part, i) => <i key={i} className={i === first ? "hole first" : part} />)}
+    <span className={named ? "bar named" : "bar"} aria-hidden="true">
+      {Object.entries(parts).map(([name, part], i) => (
+        <span key={name} className={i === first ? "hole first" : part}><i />{named && name}</span>
+      ))}
     </span>
   );
 }
@@ -29,8 +31,9 @@ const OPPONENT_WORDS = {
   none: "Not faced yet",
   stale: "Made against your old claim",
   unanswered: "No answer yet",
+  untested: "Your answer isn't tested",
   failing: "Your answer leaves it open",
-  answered: "",
+  answered: "Answered",
 } as const;
 
 interface Props {
@@ -54,14 +57,12 @@ export function Argument({ piece, model, go }: Props) {
           return (
             <li key={r.id}>
               <button onClick={() => go(line.step, line.target)}>
-                <Bar line={line} />
-                <span className="what">
-                  <span className="because">{r.claim.trim() || "A new reason"}</span>
-                  {line.keystone && <span className="fine">The claim falls without this</span>}
-                  {line.says && <span className="says-hole">{line.says}</span>}
-                  <span className="hidden">
-                    . Proof {PART_WORDS[line.proof]}, answer {PART_WORDS[line.answer]}, page {line.page === "solid" ? "written" : "not finished"}.
-                  </span>
+                <span className="because" dir="auto">{r.claim.trim() || "A new reason"}</span>
+                <Bar line={line} named />
+                <span className={line.good ? "says-good" : "says-hole"}>{line.says}</span>
+                {line.keystone && <span className="fine">The claim falls without this one</span>}
+                <span className="hidden">
+                  . Proof {PART_WORDS[line.proof]}, answer {PART_WORDS[line.answer]}, page {PART_WORDS[line.page]}.
                 </span>
               </button>
             </li>
@@ -70,18 +71,14 @@ export function Argument({ piece, model, go }: Props) {
         {piece.opposition && (
           <li>
             <button onClick={() => go("case", "opposition")}>
-              <span className="bar one" aria-hidden="true"><i className={against === "answered" ? "solid" : "hole first"} /></span>
-              <span className="what">
-                <span className="against">The case against you</span>
-                {OPPONENT_WORDS[against] && <span className="says-hole">{OPPONENT_WORDS[against]}</span>}
-                {against === "answered" && <span className="hidden">, answered</span>}
-              </span>
+              <span className="against">The case against you</span>
+              <span className={against === "answered" ? "says-good" : "says-hole"}>{OPPONENT_WORDS[against]}</span>
             </button>
           </li>
         )}
       </ol>
       {!move.done && (
-        <button className="railnext" onClick={() => go(move.step, move.target)}>
+        <button className="railnext" onClick={() => go(move.step, move.target, move.act)}>
           <span className="eyebrow">Next</span>
           <span>{move.say} <ArrowRight size={14} aria-hidden="true" /></span>
         </button>
@@ -102,11 +99,11 @@ export function Strip({ piece, model, go }: Props) {
   const close = () => sheet.current?.close();
   return (
     <div className="strip">
-      <button className="drawing" onClick={() => setOpen(true)} aria-label={`See your argument. ${holes === 1 ? "1 hole" : `${holes} holes`}`}>
-        <Bars piece={piece} model={model} />
-      </button>
-      <button className="nextmove" onClick={() => (move.done ? setOpen(true) : go(move.step, move.target))}>
+      <button className="nextmove" onClick={() => (move.done ? setOpen(true) : go(move.step, move.target, move.act))}>
         <span>{move.done ? "Finished" : move.say}</span> {!move.done && <ArrowRight size={14} aria-hidden="true" />}
+      </button>
+      <button className="drawing" onClick={() => setOpen(true)}>
+        <span className="hidden">See your argument: </span>{holes === 0 ? "No holes" : holes === 1 ? "1 hole" : `${holes} holes`}
       </button>
       {open && (
         <dialog ref={sheet} className="sheet rail" aria-label="Your argument" onClose={() => setOpen(false)} onClick={(e) => e.target === e.currentTarget && close()}>
@@ -114,9 +111,9 @@ export function Strip({ piece, model, go }: Props) {
           <Argument
             piece={piece}
             model={model}
-            go={(step, target) => {
+            go={(step, target, act) => {
               close();
-              go(step, target);
+              go(step, target, act);
             }}
           />
         </dialog>

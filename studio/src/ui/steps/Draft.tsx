@@ -9,6 +9,7 @@ import {
   placeWords,
   removeSection,
   settleNote,
+  shorten,
   wordCount,
   type Note,
   type NoteKind,
@@ -16,7 +17,7 @@ import {
   type Section,
 } from "../../model";
 import { houseNudge, readNotes, unstick } from "../../partner";
-import { liveNotes, sectionName, writtenForOldClaim } from "../../path";
+import { liveNotes, noteHolds, openNotes, sectionName, writtenForOldClaim } from "../../path";
 import { AskButton, MicButton, Says, Words, type Asker } from "../fields";
 import { PageEditor } from "../PageEditor";
 import type { StepProps } from "../Room";
@@ -31,6 +32,7 @@ export const KIND_NAMES: Record<NoteKind, string> = {
   unclear: "Unclear",
   borrowed: "A borrowed phrase",
   lost: "Where a reader got lost",
+  asked: "A reader still asks",
   attack: "Your opponent",
 };
 
@@ -74,10 +76,15 @@ function material(piece: Piece, section: Section): { label: string; text: string
       { label: "Your answer to the objection", text: r.answer },
     ].filter((m) => m.text.trim());
   }
-  if (section.kind === "loose" || section.kind === "whole") return [];
+  if (section.kind === "loose") return [];
+  const answers = piece.reasons.flatMap((r) => [
+    { label: `How you know: ${shorten(r.claim, 50)}`, text: r.proof },
+    { label: `Your answer on: ${shorten(r.claim, 50)}`, text: r.answer },
+  ]);
   return [
     { label: "Your claim", text: piece.claim.text },
     ...(piece.opposition?.reply.trim() ? [{ label: "Your answer to the case against you", text: piece.opposition.reply }] : []),
+    ...(section.kind === "whole" ? answers : []),
     ...piece.talk.map((t) => ({ label: t.question, text: t.answer })),
   ].filter((m) => m.text.trim());
 }
@@ -107,18 +114,19 @@ export function Draft({ piece, edit, asker, target, go, aside, setAside, removed
   const words = wordCount(draftText(piece));
   const active = piece.sections.find((s) => s.id === activeId) ?? piece.sections.find((s) => !s.text.trim()) ?? piece.sections[0];
   const old = piece.sections.filter((s) => writtenForOldClaim(piece, s));
+  /* On a small screen the picked note sits in a sheet at the bottom, so its text stays in view. */
+  const pickedNote = !wide ? openNotes(piece).find((n) => n.id === picked) : undefined;
   const margin = (
-    <Margin key={active.id} piece={piece} section={active} edit={edit} asker={asker} picked={picked} pick={setPicked} go={go} aside={aside} setAside={setAside} removed={removed} />
+    <Margin key={active.id} piece={piece} section={active} edit={edit} asker={asker} picked={picked} sheet={pickedNote?.id} pick={setPicked} go={go} aside={aside} setAside={setAside} removed={removed} />
   );
-  const pickedNote = !wide ? liveNotes(piece).find((n) => n.id === picked) : undefined;
 
   return (
     <div className="draft">
       <article className="page">
         {old.length > 0 && (
           <p className="banner">
-            Your claim changed after you wrote {old.length === 1 ? "1 part" : `${old.length} parts`} of this. Read {old.length === 1 ? "it" : "them"} against the new one.{" "}
-            <button className="link" onClick={() => edit((p) => ({ ...p, sections: p.sections.map((s) => ({ ...s, forClaim: p.claim.text.trim() })) }))}>It all still fits</button>
+            {active.kind === "whole" ? "Your claim isn't in this draft yet, in these words:" : "Your claim changed after you wrote the marked parts. It now says:"}
+            <span className="nowsays" dir="auto">{piece.claim.text}</span>
           </p>
         )}
         {piece.sections.map((section) => {
@@ -130,7 +138,11 @@ export function Draft({ piece, edit, asker, target, go, aside, setAside, removed
               <div className="partname">
                 <span dir="auto">{name}</span>
                 {open.length > 0 && <span className="notecount">{open.length} {open.length === 1 ? "note" : "notes"}</span>}
-                {old.includes(section) && <span className="notecount">Written for the old claim</span>}
+                {old.includes(section) && (
+                  <button className="link" onClick={() => edit((p) => editSection(p, section.id, { forClaim: p.claim.text.trim() }))}>
+                    {section.kind === "whole" ? "It argues this" : "It still fits the claim"}
+                  </button>
+                )}
                 <MicButton
                   label={name}
                   hear={(heard) => edit((p) => placeWords(p, section.id, heard, " "))}
@@ -156,10 +168,7 @@ export function Draft({ piece, edit, asker, target, go, aside, setAside, removed
                 notes={open.map((n) => ({ id: n.id, quote: n.quote, hot: n.id === picked }))}
                 onChange={(text) => edit((p) => editSection(p, section.id, { text }))}
                 onFocus={() => setActiveId(section.id)}
-                onPick={(id) => {
-                  setPicked(id);
-                  if (!wide) (document.activeElement as HTMLElement | null)?.blur();
-                }}
+                onPick={setPicked}
               />
               {!wide && here && margin}
             </section>
@@ -167,14 +176,14 @@ export function Draft({ piece, edit, asker, target, go, aside, setAside, removed
         })}
         <div className="row end">
           {words > 0 && <span className="count">{words.toLocaleString()} words</span>}
-          {words >= 60 && <button className="button" onClick={() => go("read")}>Have the whole paper read</button>}
+          {words >= 60 && <button className="button" onClick={() => go("read", undefined, "read")}>Have the whole paper read</button>}
         </div>
       </article>
       {wide && margin}
       {pickedNote && (
         <div className="notesheet">
           <button className="icon" aria-label="Close this note" onClick={() => setPicked(null)}><X size={18} /></button>
-          <NoteCard note={pickedNote} edit={edit} />
+          <NoteCard note={pickedNote} changed={!noteHolds(piece, pickedNote)} edit={edit} />
         </div>
       )}
     </div>
@@ -185,14 +194,18 @@ interface MarginProps extends Pick<StepProps, "piece" | "edit" | "go" | "aside" 
   section: Section;
   asker: Asker;
   picked: string | null;
+  /** The note already shown in the sheet. */
+  sheet?: string;
   pick: (id: string) => void;
 }
 
-function Margin({ piece, section, edit, asker, picked, pick, go, aside, setAside, removed }: MarginProps) {
+function Margin({ piece, section, edit, asker, picked, sheet, pick, go, aside, setAside, removed }: MarginProps) {
   const live = liveNotes(piece, section.id);
-  const notes = [...live.filter((n) => n.id === picked), ...live.filter((n) => n.id !== picked)];
+  const shown = openNotes(piece, section.id).filter((n) => n.id !== sheet);
+  const notes = [...shown.filter((n) => n.id === picked), ...shown.filter((n) => n.id !== picked)];
   const place = (words: string) => edit((p) => placeWords(p, section.id, words));
-  const own = material(piece, section);
+  const draft = draftText(piece);
+  const own = material(piece, section).filter((m) => !findQuote(draft, m.text));
   const reason = piece.reasons.find((r) => r.id === section.reasonId);
   const nudge = aside.nudges[section.id];
   const clean = aside.clean[section.id];
@@ -219,7 +232,7 @@ function Margin({ piece, section, edit, asker, picked, pick, go, aside, setAside
       {say && !section.text.trim() && <p className="purpose">{say}</p>}
       {section.kind === "loose" && <button className="link start-self" onClick={letGo}>Remove this passage</button>}
 
-      {notes.map((note) => <NoteCard key={note.id} note={note} hot={picked === note.id} edit={edit} pick={pick} />)}
+      {notes.map((note) => <NoteCard key={note.id} note={note} changed={!noteHolds(piece, note)} hot={picked === note.id} edit={edit} pick={pick} />)}
       {live.length > 2 && (
         <button className="link start-self" onClick={() => edit((p) => live.reduce((now, n) => settleNote(now, n.id, "kept"), p))}>
           Leave all {live.length} as they are
@@ -249,7 +262,10 @@ function Margin({ piece, section, edit, asker, picked, pick, go, aside, setAside
             working="Reading it"
             onAsk={() =>
               void asker.run(read, (ask, signal) => readNotes(ask, piece, section, signal), (found) => {
-                if (found.length) edit((p) => ({ ...p, notes: [...found, ...p.notes] }));
+                if (found.length) {
+                  /* Asking again closes the notes whose sentences were rewritten. */
+                  edit((p) => ({ ...p, notes: [...found, ...p.notes.map((n) => (n.sectionId === section.id && n.state === "open" && !noteHolds(p, n) ? { ...n, state: "settled" as const } : n))] }));
+                }
                 else setAside((a) => ({ ...a, clean: { ...a.clean, [section.id]: section.text } }));
               })
             }
@@ -259,16 +275,16 @@ function Margin({ piece, section, edit, asker, picked, pick, go, aside, setAside
         )}
       </div>
 
-      {reason?.objection.trim() && (
+      {(reason?.objection.trim() || (!reason && piece.opposition)) && (
         <div className="material against">
           <span className="eyebrow">They will say</span>
-          <p>{reason.objection}</p>
+          <p>{reason?.objection.trim() || piece.opposition?.against}</p>
         </div>
       )}
       {own.length > 0 && (
-        <details open={section.kind === "reason"}>
-          <summary>What you have already said</summary>
-          {own.map((m, i) => <Material key={i} label={m.label} text={m.text} onPage={Boolean(findQuote(section.text, m.text))} place={place} />)}
+        <details>
+          <summary>Said, but not on the page yet ({own.length})</summary>
+          {own.map((m, i) => <Material key={i} label={m.label} text={m.text} onPage={false} place={place} />)}
         </details>
       )}
       {reason && <button className="link start-self" onClick={() => go("case", reason.id)}>Go back to this reason</button>}
@@ -286,12 +302,13 @@ function Material({ label, text, onPage, place }: { label: string; text: string;
   );
 }
 
-function NoteCard({ note, hot, edit, pick }: { note: Note; hot?: boolean; edit: StepProps["edit"]; pick?: (id: string) => void }) {
+function NoteCard({ note, hot, changed, edit, pick }: { note: Note; hot?: boolean; changed?: boolean; edit: StepProps["edit"]; pick?: (id: string) => void }) {
   const close = (state: Note["state"]) => edit((p) => settleNote(p, note.id, state));
   return (
     <div className={hot ? "note hot" : "note"}>
       <span className="eyebrow">{KIND_NAMES[note.kind]}</span>
-      {pick ? <button className="quote" onClick={() => pick(note.id)}>{note.quote}</button> : <blockquote>{note.quote}</blockquote>}
+      {changed && <p className="fine">You changed this sentence. Did that deal with it?</p>}
+      {note.quote && (pick && !changed ? <button className="quote" onClick={() => pick(note.id)}>{note.quote}</button> : <blockquote>{note.quote}</blockquote>)}
       <p>{note.text}</p>
       <div className="row">
         <button className="link" onClick={() => close("settled")}>I dealt with it</button>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { newId, newPiece, newSection, type Piece } from "../model";
+import { newId, newPiece, newSection, splitTitle, type Piece } from "../model";
 import { openDictation, openModel, openStore, type Dictation, type Model } from "../runtime";
 import { createSaver, heldPieces, hold, newestCopy, reconcile, release, stamp, tabId, type Saver, type SaveState, type Store } from "../store";
 import { OPENING_QUESTION } from "../partner";
@@ -177,8 +177,12 @@ export function App({ carried, onOpen }: Props) {
 
   const begin = (words: string, reader: string, isDraft: boolean) => {
     const piece: Piece = { ...newPiece(), device: tabId, reader: reader.trim() };
-    if (isDraft) piece.sections = [newSection("whole", null, words.trim())];
-    else piece.talk = [{ id: newId(), question: OPENING_QUESTION, answer: words.trim() }];
+    if (isDraft) {
+      const { title, text } = splitTitle(words);
+      piece.title = title;
+      piece.sections = [newSection("whole", null, text)];
+    }
+    if (!isDraft) piece.talk = [{ id: newId(), question: OPENING_QUESTION, answer: words.trim() }];
     enter(piece, null);
   };
 

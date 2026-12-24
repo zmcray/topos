@@ -56,7 +56,7 @@ export function PageEditor({ label, value, hint, notes, onChange, onFocus, onPic
           history(),
           keymap.of([...defaultKeymap, ...historyKeymap]),
           EditorView.lineWrapping,
-          EditorView.scrollMargins.of(() => ({ top: 110, bottom: 90 })),
+          EditorView.scrollMargins.of(() => ({ top: 110, bottom: 130 })),
           ghost.current.of(placeholder(hint)),
           highlights,
           EditorView.contentAttributes.of({ "aria-label": label, dir: "auto", spellcheck: "true", autocorrect: "on", autocapitalize: "sentences" }),

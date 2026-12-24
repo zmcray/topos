@@ -37,6 +37,8 @@ export type ReasonTestId = (typeof REASON_TESTS)[number];
 export interface Verdict {
   /** Fingerprint of the reason and the claim when it was tested. */
   of: string;
+  /** The claim it was tested against. */
+  claim: string;
   tests: Test<ReasonTestId>[];
   question: string;
 }
@@ -103,12 +105,13 @@ export interface Section {
   forClaim: string;
 }
 
-export const NOTE_KINDS = ["unsupported", "leap", "contradicts", "missing", "sums", "repeats", "unclear", "borrowed", "lost", "attack"] as const;
+export const NOTE_KINDS = ["unsupported", "leap", "contradicts", "missing", "sums", "repeats", "unclear", "borrowed", "lost", "asked", "attack"] as const;
 export type NoteKind = (typeof NOTE_KINDS)[number];
 
 export interface Note {
   id: string;
   sectionId: string;
+  /** The sentence it is about. Empty when it is about the paper. */
   quote: string;
   kind: NoteKind;
   text: string;
@@ -121,6 +124,8 @@ export interface Reading {
   understood: string;
   /** Whether it changed the reader's mind, and what did it or stopped it. */
   moved: string;
+  /** What the reader before this one said about being moved. */
+  before: string;
   reasons: string[];
   lost: { quote: string; why: string } | null;
   stillAsking: string;
@@ -288,7 +293,7 @@ export function readPiece(value: unknown): Piece | null {
         rival: str(r.rival),
         answer: str(r.answer),
         verdict: verdict.of
-          ? { of: str(verdict.of), tests: tests(verdict.tests, REASON_TESTS), question: str(verdict.question) }
+          ? { of: str(verdict.of), claim: str(verdict.claim), tests: tests(verdict.tests, REASON_TESTS), question: str(verdict.question) }
           : null,
         stoodOn: str(r.stoodOn),
       };
@@ -330,6 +335,7 @@ export function readPiece(value: unknown): Piece | null {
           of: str(reading.of),
           understood: str(reading.understood),
           moved: str(reading.moved),
+          before: str(reading.before),
           reasons: strings(reading.reasons),
           lost: lost.quote ? { quote: str(lost.quote), why: str(lost.why) } : null,
           stillAsking: str(reading.stillAsking),
@@ -431,8 +437,10 @@ export function layOut(piece: Piece): Piece {
 }
 
 export function editSection(piece: Piece, id: string, change: Partial<Section>): Piece {
-  const forClaim = change.text === undefined ? {} : { forClaim: piece.claim.text.trim() };
-  return { ...piece, sections: piece.sections.map((s) => (s.id === id ? { ...s, ...forClaim, ...change } : s)) };
+  const claim = piece.claim.text.trim();
+  /* A section belongs to the claim it was started under, until the writer says it still fits a new one. */
+  const forClaim = (s: Section) => (change.text === undefined || s.kind === "whole" || (s.text.trim() && s.forClaim) ? s.forClaim : claim);
+  return { ...piece, sections: piece.sections.map((s) => (s.id === id ? { ...s, forClaim: forClaim(s), ...change } : s)) };
 }
 
 /** Add the writer's own earlier words to the end of a section. */
@@ -442,6 +450,20 @@ export function placeWords(piece: Piece, sectionId: string, words: string, joint
   if (!section || !clean) return piece;
   const text = section.text.trim() ? `${section.text.trimEnd()}${joint}${clean}` : clean;
   return editSection(piece, sectionId, { text });
+}
+
+/** Move a half-written answer into what the writer has said, before the question it answers goes away. */
+export function keepAnswer(piece: Piece, question: string): Piece {
+  const answer = piece.answering.trim();
+  return answer ? { ...piece, answering: "", talk: [...piece.talk, { id: newId(), question, answer }] } : piece;
+}
+
+/** A pasted draft often opens with its title on a line of its own. */
+export function splitTitle(text: string): { title: string; text: string } {
+  const [first, ...rest] = text.trim().split("\n");
+  const title = first.replace(/^#+\s*/, "").trim();
+  const looksIt = rest.join("").trim() && title.split(/\s+/).length <= 12 && !/[.!:;,]$/.test(title);
+  return looksIt ? { title, text: rest.join("\n").trim() } : { title: "", text: text.trim() };
 }
 
 export const settleNote = (piece: Piece, id: string, state: Note["state"]): Piece => ({
@@ -496,5 +518,5 @@ export function fingerprint(text: string): string {
 /** Changes whenever the reason, or the claim it has to carry, changes. */
 export const reasonPrint = (piece: Piece, r: Reason): string =>
   fingerprint(
-    [piece.claim.text, r.claim, r.proof, r.link, r.objection, r.answer, ...r.sources.map((s) => s.url)].map((t) => t.trim()).join("\u0000"),
+    [piece.claim.text, r.claim, r.proof, r.link, r.objection, r.rival, r.answer, ...r.sources.map((s) => s.url)].map((t) => t.trim()).join("\u0000"),
   );

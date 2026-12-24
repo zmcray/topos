@@ -1,9 +1,9 @@
 import { Mic, Square } from "lucide-react";
-import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { Model, Dictation } from "../runtime";
 import { explain, MODEL_GONE } from "../runtime";
+import type { Act } from "../path";
 import { insist, type Ask } from "../partner";
-import { scratch } from "../store";
 
 export const DictationContext = createContext<Dictation | null>(null);
 
@@ -206,10 +206,12 @@ interface AskButtonProps {
   bare?: boolean;
   disabled?: boolean;
   working?: string;
+  /** Lets the next move press this button. */
+  act?: Act;
 }
 
 /** While a request runs, the same button stops it. */
-export function AskButton({ asker, name, children, onAsk, strong, bare, disabled, working = "Thinking" }: AskButtonProps) {
+export function AskButton({ asker, name, children, onAsk, strong, bare, disabled, working = "Thinking", act }: AskButtonProps) {
   const problem = asker.problem(name) && <p className="problem" role="alert">{asker.problem(name)}</p>;
   if (!asker.ready && !asker.loading) return problem || null;
   return (
@@ -219,7 +221,7 @@ export function AskButton({ asker, name, children, onAsk, strong, bare, disabled
           <span className="pulse" aria-hidden="true" /> <span role="status">{working}</span> <span className="stop">Stop</span>
         </button>
       ) : (
-        <button type="button" className={`button${strong ? " strong" : ""}${bare ? " bare" : ""}`} onClick={onAsk} disabled={disabled || asker.loading}>
+        <button type="button" data-act={act} className={`button${strong ? " strong" : ""}${bare ? " bare" : ""}`} onClick={onAsk} disabled={disabled || asker.loading}>
           {children}
         </button>
       )}
@@ -234,27 +236,6 @@ export function Says({ children, label = "Topos asks" }: { children: ReactNode; 
     <div className="says" role="status">
       <span className="who">{label}</span>
       <p>{children}</p>
-    </div>
-  );
-}
-
-/** A place to answer something Topos said. What is typed is kept in this browser until it is sent. */
-export function Reply({ name, label, placeholder, send, onSend }: { name: string; label: string; placeholder?: string; send: string; onSend: (words: string) => void }) {
-  const kept = useMemo(() => scratch(name), [name]);
-  const [words, setWords] = useState(() => kept.read());
-  const change = (text: string) => {
-    setWords(text);
-    kept.write(text);
-  };
-  const done = () => {
-    if (!words.trim()) return;
-    onSend(words.trim());
-    change("");
-  };
-  return (
-    <div className="reply">
-      <Words label={label} hideLabel placeholder={placeholder} value={words} onChange={change} onDone={done} />
-      {words.trim() && <button type="button" className="button" onClick={done}>{send}</button>}
     </div>
   );
 }

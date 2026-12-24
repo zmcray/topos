@@ -233,3 +233,20 @@ What the plan missed:
 New pattern:
 
 - To publish a Vite app as a Claude artifact, fold the script and styles into one HTML file, publish it, then declare capabilities. Declare first when an existing page gains a capability.
+
+## 2026-12-24 — MCR-6412 The Writing Room, round 2
+
+What worked:
+
+- Agents who each brought a real argument and worked it through the app, with live Claude answering, found problems that scripted runs had passed. Filled boxes read as finished, notes vanished after a small edit, and an untested answer counted as an answer.
+- Asking the model 4 yes or no questions and letting code pick the label gave steadier verdicts than asking for a label.
+- Tying each verdict to a fingerprint of the words it judged means an edit clears it with no extra bookkeeping.
+
+What the plan missed:
+
+- The wording guard threw out 11 of 23 good questions on the hard cases. Test a filter on real replies before trusting it.
+- Buttons that only moved the writer to another step felt broken. The next move should do the thing it names.
+
+New pattern:
+
+- Test a writing tool in 2 rounds with different writers. Let the first round decide what to cut, and use the second to find what the rebuild broke.

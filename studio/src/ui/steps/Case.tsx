@@ -10,6 +10,7 @@ import {
   reopenClaim,
   restoreReason,
   shorten,
+  type Lead,
   type Opposition,
   type Piece,
   type Reason,
@@ -21,18 +22,25 @@ import { oppositionState, reasonState, stateWords } from "../../path";
 import { AskButton, Says, Words, type Asker } from "../fields";
 import type { StepProps } from "../Room";
 
-export function Case({ piece, edit, asker, target, go, removed }: StepProps) {
-  const [openId, setOpenId] = useState<string | null>(() => {
-    const settled = new Set(["holds", "stood-on"]);
-    return (target?.id ?? piece.reasons.find((r) => !settled.has(reasonState(piece, r).is))?.id) ?? null;
-  });
+export function Case({ piece, edit, asker, target, go, aside, setAside, removed }: StepProps) {
+  const settled = new Set(["holds", "stood-on"]);
+  const [first] = useState(() => piece.reasons.find((r) => !settled.has(reasonState(piece, r).is))?.id ?? null);
+  const openId = aside.reason ?? first;
+  const setOpenId = (id: string | null) => setAside((a) => ({ ...a, reason: id ?? "" }));
   useEffect(() => {
-    if (target && target.id !== "opposition") setOpenId(target.id);
+    if (target?.id && target.id !== "opposition") setAside((a) => ({ ...a, reason: target.id }));
+    // Follows the pointer, not every edit.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target]);
 
   const add = (reason: Reason) => {
     edit((p) => ({ ...p, reasons: [...p.reasons, reason] }));
     go("case", reason.id);
+  };
+  /** A line that was taken once is not offered again, even if its reason is dropped. */
+  const take = (lead: Lead) => {
+    edit((p) => (p.leads ? { ...p, leads: { ...p.leads, reasons: p.leads.reasons.filter((l) => l.claim !== lead.claim) } } : p));
+    add(newReason(lead.claim, lead.proof));
   };
   const remove = (reason: Reason) => {
     const index = piece.reasons.indexOf(reason);
@@ -46,12 +54,11 @@ export function Case({ piece, edit, asker, target, go, removed }: StepProps) {
 
   return (
     <div className="column">
+      {piece.claim.text.trim() && <button className="claimline" dir="auto" onClick={() => go("claim", "claim")}>{piece.claim.text}</button>}
       <h2>{piece.reasons.length ? "Because" : "Why should anyone believe it?"}</h2>
       {piece.reasons.length === 0 && (
         <>
-          {piece.claim.text.trim() ? (
-            <button className="claimline" onClick={() => go("claim", "claim")}>{piece.claim.text}</button>
-          ) : (
+          {!piece.claim.text.trim() && (
             <p className="lead">There is no claim yet. <button className="link" onClick={() => go("claim", "claim")}>Write one first</button>, and the rest gets easier.</p>
           )}
           <p className="lead">Give the reason you would reach for first. Most papers stand on 2 to 4.</p>
@@ -73,14 +80,14 @@ export function Case({ piece, edit, asker, target, go, removed }: StepProps) {
         ))}
       </ol>
       {leads.length > 0 && (
-        <div className="offers">
-          <p>These lines of your draft look like reasons.</p>
+        <details className="offers" open={piece.reasons.length < 2}>
+          <summary>Lines of your draft that look like reasons</summary>
           {leads.map((lead) => (
-            <button key={lead.claim} className="offer" onClick={() => add(newReason(lead.claim, lead.proof))}>
+            <button key={lead.claim} className="offer" onClick={() => take(lead)}>
               <span>{lead.claim}</span> <span className="take">Take it as a reason</span>
             </button>
           ))}
-        </div>
+        </details>
       )}
       <div className="row">
         <button className={piece.reasons.length ? "button" : "button strong"} onClick={() => add(newReason())}>
@@ -142,13 +149,14 @@ function Against({ piece, edit, asker, go }: Pick<StepProps, "piece" | "edit" | 
             <div className={o.judged.met ? "judged" : "fault"}>
               <strong>{o.judged.met ? "That settles it" : o.stoodOn === o.judged.of ? "Your call" : "Still open"}</strong>
               {o.judged.why && <p>{o.judged.why}</p>}
+              {o.judged.met && <p>If your answer changed what you are asking for, the claim should say so too.</p>}
             </div>
           )}
         </>
       )}
       <div className="row">
         {due && (
-          <AskButton asker={asker} name="case" strong disabled={!complete} working="Testing the whole case" onAsk={() => test(false)}>
+          <AskButton asker={asker} name="case" act="case" strong disabled={!complete} working="Testing the whole case" onAsk={() => test(false)}>
             {!o ? "Test the whole case" : state === "stale" ? "Test it against the new claim" : waiting === 1 ? "Test the reason you changed" : `Test the ${waiting} reasons you changed`}
           </AskButton>
         )}
@@ -156,6 +164,7 @@ function Against({ piece, edit, asker, go }: Pick<StepProps, "piece" | "edit" | 
           <AskButton
             asker={asker}
             name="judge"
+            act="judge"
             strong={!due}
             working="Weighing your answer"
             onAsk={() => void asker.run("judge", (ask, signal) => judgeReply(ask, piece, signal), (judged) => set({ judged }))}
@@ -173,10 +182,11 @@ function Against({ piece, edit, asker, go }: Pick<StepProps, "piece" | "edit" | 
               go("claim", "claim");
             }}
           >
-            Change the claim instead
+            Change the claim
           </button>
         )}
       </div>
+      {!complete && <p className="fine">Finish a reason first. It needs proof, an objection and your answer.</p>}
     </section>
   );
 }
@@ -235,9 +245,7 @@ function ReasonCard({ piece, reason, index, open, toggle, edit, asker, remove }:
         <div className="head">
           <span className="n">{index + 1}</span>
           <Words look="headline" label="The reason, in one sentence" hideLabel placeholder="The reason, in one sentence" value={reason.claim} onChange={(claim) => set({ claim })} />
-          <button className="state" onClick={toggle} aria-expanded aria-label={`${stateWords(piece, reason, asker.ready)}. Close this reason`}>
-            <span className={settled ? "" : "open"}>{stateWords(piece, reason, asker.ready)}</span> <span className="link">Close</span>
-          </button>
+          <button className="link" onClick={toggle} aria-expanded aria-label="Close this reason">Close</button>
         </div>
       ) : (
         <button className="head" onClick={toggle} aria-expanded={false}>
@@ -248,7 +256,7 @@ function ReasonCard({ piece, reason, index, open, toggle, edit, asker, remove }:
       )}
       {open && (
         <div className="inner">
-          {fault("separate", "This may not be a reason of its own")}
+          {fault("separate", "This repeats another reason")}
           {showProof && (
             <div className="field">
               <Words label="How do you know?" placeholder="What you saw, a number, a case, a study" value={reason.proof} onChange={(proof) => set({ proof })} />
@@ -296,8 +304,7 @@ function ReasonCard({ piece, reason, index, open, toggle, edit, asker, remove }:
           )}
           {verdict && (
             <div className={current ? "" : "stale"}>
-              {current && state.is === "holds" && <p>This reason holds. One more question before you lean on it:</p>}
-              <Says>{verdict.question}</Says>
+              {current && state.is === "holds" ? <p className="judged">This reason holds.</p> : <Says>{verdict.question}</Says>}
             </div>
           )}
           <div className="row foot">

@@ -1,8 +1,8 @@
 import { Lock, LockOpen } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { isWhole, lockClaim, newId, rememberClaim, reopenClaim, setClaim, type ClaimTestId } from "../../model";
+import { isWhole, keepAnswer, lockClaim, newId, rememberClaim, reopenClaim, setClaim, type ClaimTestId, type Piece } from "../../model";
 import { findLeads, houseQuestion, interview, testClaim } from "../../partner";
-import { AskButton, Reply, Says, Words } from "../fields";
+import { AskButton, Says, Words } from "../fields";
 import type { StepProps } from "../Room";
 
 const HOLDS: Record<ClaimTestId, string> = {
@@ -27,7 +27,8 @@ export function Claim(props: StepProps) {
   const [claimFirst] = useState(() => Boolean(piece.claim.text.trim()) || isWhole(piece));
   const showClaim = claimFirst || knows || enough || Boolean(piece.claim.text.trim());
 
-  const talk = <Talk key="talk" {...props} />;
+  /* 1 question at a time: once a claim has been tested, the test asks. */
+  const talk = !piece.claimCheck && <Talk key="talk" {...props} />;
   const claim = showClaim && <OneSentence key="claim" {...props} />;
   return (
     <div className="column">
@@ -146,6 +147,9 @@ function OneSentence({ piece, edit, asker, go }: StepProps) {
   const check = piece.claimCheck;
   const current = check !== null && check.of === text.trim();
   const failed = check?.tests.filter((t) => !t.holds) ?? [];
+  /* Whatever is half answered counts, and is kept. */
+  const question = check?.question ?? piece.asking?.question ?? "";
+  const ready = (p: Piece) => keepAnswer(rememberClaim(p), question);
   const held = check?.tests.filter((t) => t.holds) ?? [];
   const closest = piece.asking?.closest;
 
@@ -211,21 +215,22 @@ function OneSentence({ piece, edit, asker, go }: StepProps) {
             <AskButton
               asker={asker}
               name="claim"
+              act="claim"
               strong={!current}
               disabled={!text.trim()}
               working="Testing it"
               onAsk={() => {
-                edit(rememberClaim);
-                void asker.run("claim", (ask, signal) => testClaim(ask, piece, signal), (claimCheck) => edit((p) => ({ ...p, claimCheck })));
+                edit(ready);
+                void asker.run("claim", (ask, signal) => testClaim(ask, ready(piece), signal), (claimCheck) => edit((p) => ({ ...p, claimCheck })));
               }}
             >
               {check ? "Test it again" : "Test this claim"}
             </AskButton>
             <button
-              className={current || !asker.ready ? "button strong" : "button"}
+              className={(current && !failed.length) || !asker.ready ? "button strong" : "button"}
               disabled={!text.trim()}
               onClick={() => {
-                edit(lockClaim);
+                edit((p) => lockClaim(keepAnswer(p, question)));
                 go("case");
               }}
             >
@@ -246,14 +251,14 @@ function OneSentence({ piece, edit, asker, go }: StepProps) {
             </div>
           ))}
           <Says>{check.question}</Says>
-          <Reply
-            key={check.question}
-            name={`${piece.id}:${check.question}`}
+          <Words
             label={check.question}
+            hideLabel
             placeholder="Think it through here, then change the claim"
-            send="Keep this answer"
-            onSend={(answer) => edit((p) => ({ ...p, talk: [...p.talk, { id: newId(), question: check.question, answer }] }))}
+            value={piece.answering}
+            onChange={(answering) => edit((p) => ({ ...p, answering }))}
           />
+          {piece.answering.trim() && <p className="fine">Your next test takes this into account.</p>}
           {held.length > 0 && (
             <details>
               <summary>What holds up</summary>

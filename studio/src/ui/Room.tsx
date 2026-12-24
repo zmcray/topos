@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState, type ComponentType } from "react"
 import { fileName, toMarkdown } from "../export";
 import { STEPS, type Piece, type Step } from "../model";
 import type { Nudge } from "../partner";
-import { stepState, STEP_NAMES } from "../path";
+import { stepState, STEP_NAMES, type Act } from "../path";
 import { saveFile, type Model } from "../runtime";
 import type { SaveState } from "../store";
 import { useAsker, type Asker } from "./fields";
@@ -19,6 +19,8 @@ export interface Aside {
   nudges: Record<string, Nudge>;
   /** Section id to the text that was read and needed no note. */
   clean: Record<string, string>;
+  /** The reason that was open in the case. */
+  reason: string | null;
 }
 
 export interface StepProps {
@@ -26,8 +28,8 @@ export interface StepProps {
   edit: (change: (piece: Piece) => Piece) => void;
   asker: Asker;
   /** What was last pointed at. `n` changes on every press. */
-  target: { id: string; n: number } | null;
-  go: (step: Step, target?: string) => void;
+  target: { id: string; act?: Act; n: number } | null;
+  go: (step: Step, target?: string, act?: Act) => void;
   aside: Aside;
   setAside: (change: (aside: Aside) => Aside) => void;
   /** Say what was removed, with a way back. */
@@ -58,19 +60,19 @@ interface Props {
 export function Room({ piece, edit, leave, model, modelGone, save, onDevice, retrySave }: Props) {
   const asker = useAsker(model, modelGone);
   const [target, setTarget] = useState<StepProps["target"]>(null);
-  const [aside, setAside] = useState<Aside>({ nudges: {}, clean: {} });
+  const [aside, setAside] = useState<Aside>({ nudges: {}, clean: {}, reason: null });
   const [undo, setUndo] = useState<{ say: string; back: (piece: Piece) => Piece } | null>(null);
   const main = useRef<HTMLElement>(null);
   const View = VIEWS[piece.step];
   const live = model !== null;
 
-  const go = (step: Step, id?: string) => {
+  const go: StepProps["go"] = (step, id, act) => {
     if (step !== piece.step) {
       history.pushState({ step }, "", location.href);
       edit((p) => ({ ...p, step }));
       window.scrollTo(0, 0);
     }
-    setTarget((t) => (id ? { id, n: (t?.n ?? 0) + 1 } : null));
+    setTarget((t) => (id || act ? { id: id ?? "", act, n: (t?.n ?? 0) + 1 } : null));
   };
 
   /* The browser's Back goes to the step before, and leaves the paper only from the first one. */
@@ -93,19 +95,44 @@ export function Room({ piece, edit, leave, model, modelGone, save, onDevice, ret
     /* A moment for the step to open what surrounds the target, which moves it. */
     const wait = setTimeout(() => {
       const find = (kind: string) => main.current?.querySelector<HTMLElement>(`[data-${kind}="${CSS.escape(target.id)}"]`);
+      const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const behavior = still ? "auto" : "smooth";
+      const button = target.act && main.current?.querySelector<HTMLButtonElement>(`[data-act="${target.act}"]:not(:disabled)`);
+      if (button) {
+        button.scrollIntoView({ block: "center", behavior });
+        button.click();
+        return;
+      }
       const note = find("note");
-      const el = note ?? find("target");
+      const paperWide = piece.notes.find((n) => n.id === target.id)?.sectionId;
+      const el = note ?? find("target") ?? (paperWide ? main.current?.querySelector<HTMLElement>(`[data-target="${CSS.escape(paperWide)}"]`) : null);
       if (!el) return;
       const field =
         [...el.querySelectorAll<HTMLTextAreaElement>("textarea")].find((t) => !t.value.trim() && !t.readOnly) ??
         el.querySelector<HTMLElement>(".cm-content, textarea:not([readonly])");
       field?.focus({ preventScroll: true });
-      const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       const tall = Boolean(note) || (field ?? el).getBoundingClientRect().height > window.innerHeight * 0.6;
-      (field ?? el).scrollIntoView({ block: tall ? "start" : "center", behavior: still ? "auto" : "smooth" });
+      (field ?? el).scrollIntoView({ block: tall ? "start" : "center", behavior });
     }, 60);
     return () => clearTimeout(wait);
+    // Follows the pointer, not every edit.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target]);
+
+  /* When a keyboard slides up, the line being typed stays in view. */
+  useEffect(() => {
+    const view = window.visualViewport;
+    const follow = () => {
+      const el = document.activeElement;
+      if (!el?.closest("textarea, input, .cm-content")) return;
+      const caret = el.closest(".cm-content") ? document.getSelection()?.getRangeAt(0).getBoundingClientRect() : null;
+      const box = caret?.height ? caret : el.getBoundingClientRect();
+      const low = box.bottom + 110 - (view?.height ?? window.innerHeight);
+      if (low > 0) window.scrollBy(0, Math.min(low, Math.max(0, box.top - 120)));
+    };
+    view?.addEventListener("resize", follow);
+    return () => view?.removeEventListener("resize", follow);
+  }, []);
 
   useEffect(() => {
     if (!undo) return;

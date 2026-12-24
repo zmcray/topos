@@ -30,19 +30,22 @@ export type ReasonState =
 /** Filled boxes are never enough. A reason holds only while its last test is about the words now on screen. */
 export function reasonState(piece: Piece, r: Reason): ReasonState {
   for (const gap of ["claim", "proof", "objection", "answer"] as const) {
-    if (!r[gap].trim()) return { is: "blank", gap };
+    if (!r[gap].trim() && !(gap === "objection" && r.rival.trim())) return { is: "blank", gap };
   }
   const now = reasonPrint(piece, r);
   if (r.stoodOn === now) return { is: "stood-on" };
   if (r.verdict?.of !== now) return { is: "untested" };
-  const failed = r.verdict.tests.find((t) => !t.holds);
-  return failed ? { is: "weak", test: failed.id } : { is: "holds" };
+  const { tests } = r.verdict;
+  const test = WORST_FIRST.find((id) => tests.some((t) => t.id === id && !t.holds));
+  return test ? { is: "weak", test } : { is: "holds" };
 }
+
+const WORST_FIRST: ReasonTestId[] = ["separate", "link", "proof", "objection"];
 
 export const WEAKNESS: Record<ReasonTestId, string> = {
   link: "Proof doesn't show it",
   proof: "Proof is thin",
-  separate: "Same as another reason",
+  separate: "Repeats another reason",
   objection: "Objection still stands",
 };
 
@@ -53,7 +56,9 @@ export function stateWords(piece: Piece, r: Reason, model: boolean): string {
   if (s.is === "weak") return WEAKNESS[s.test];
   if (s.is === "holds") return "Holds";
   if (s.is === "stood-on") return "Your call";
-  return !model ? "Filled in" : r.verdict ? "Changed since its test" : "Not tested";
+  if (!model) return "Filled in";
+  if (!r.verdict) return "Not tested";
+  return r.verdict.claim && r.verdict.claim !== piece.claim.text.trim() ? "Tested on your old claim" : "Changed since its test";
 }
 
 const GAPS = { claim: "No reason yet", proof: "No proof yet", objection: "No objection faced", answer: "No answer yet" };
@@ -62,17 +67,19 @@ const GAPS = { claim: "No reason yet", proof: "No proof yet", objection: "No obj
 
 export const sectionById = (piece: Piece, id: string): Section | undefined => piece.sections.find((s) => s.id === id);
 
-/** A note is live while it is open and its sentence is still there. Rewriting the sentence settles it. */
-export const liveNotes = (piece: Piece, sectionId?: string): Note[] =>
-  piece.notes.filter(
-    (n) =>
-      n.state === "open" &&
-      (!sectionId || n.sectionId === sectionId) &&
-      findQuote(sectionById(piece, n.sectionId)?.text ?? "", n.quote) !== null,
-  );
+/** Whether the sentence a note is about is still on the page as it was. */
+export const noteHolds = (piece: Piece, n: Note): boolean =>
+  n.quote === "" || findQuote(sectionById(piece, n.sectionId)?.text ?? "", n.quote) !== null;
+
+export const openNotes = (piece: Piece, sectionId?: string): Note[] =>
+  piece.notes.filter((n) => n.state === "open" && (!sectionId || n.sectionId === sectionId));
+
+/** Notes that still count. Once its sentence is rewritten a note stays in view, but nothing waits on it. */
+export const liveNotes = (piece: Piece, sectionId?: string): Note[] => openNotes(piece, sectionId).filter((n) => noteHolds(piece, n));
 
 export const writtenForOldClaim = (piece: Piece, s: Section): boolean =>
-  Boolean(piece.claim.locked && s.text.trim() && s.forClaim && s.forClaim !== piece.claim.text.trim());
+  Boolean(piece.claim.locked && s.text.trim()) &&
+  (s.kind === "whole" && !s.forClaim ? findQuote(s.text, piece.claim.text) === null : Boolean(s.forClaim) && s.forClaim !== piece.claim.text.trim());
 
 /* The line: each reason drawn as three pieces, so a hole in the argument is a hole in the drawing. */
 
@@ -83,8 +90,9 @@ export interface Line {
   proof: Part;
   answer: Part;
   page: Part;
-  /** The first hole, in words. Empty when there is none. */
+  /** The first hole, or what the last test came to. */
   says: string;
+  good: boolean;
   step: Step;
   target: string;
   keystone: boolean;
@@ -98,20 +106,19 @@ export function lineOf(piece: Piece, reason: Reason, model = true): Line {
   const part = (has: boolean, ids: ReasonTestId[]): Part =>
     !has ? "hole" : settled ? "solid" : failed(ids) ? "hole" : current ? "solid" : "filled";
   const section = piece.sections.find((s) => (isWhole(piece) ? s.kind === "whole" : s.reasonId === reason.id));
+  /* Nothing is missing from the page until there is a page. */
+  const started = piece.sections.some((s) => s.text.trim());
   const notes = section && !isWhole(piece) ? liveNotes(piece, section.id).length : 0;
   const old = section ? writtenForOldClaim(piece, section) : false;
   const page: Part = isWhole(piece)
     ? section && findQuote(section.text, reason.claim) ? "solid" : "filled"
-    : !section?.text.trim() || notes || old ? "hole" : "solid";
+    : !started ? "filled" : !section?.text.trim() || notes || old ? "hole" : "solid";
 
-  let says = "";
+  let says = stateWords(piece, reason, model);
   let step: Step = "case";
   let target = reason.id;
-  if (state.is === "blank") {
-    says = GAPS[state.gap];
-  } else if (state.is === "weak") says = WEAKNESS[state.test];
-  else if (state.is === "untested" && model) says = stateWords(piece, reason, model);
-  else if (page === "hole") {
+  const done = settled || (state.is === "untested" && !model);
+  if (done && page === "hole") {
     says = !section?.text.trim() ? "Not on the page" : old ? "Written for the old claim" : count(notes, "note") + " open";
     step = "draft";
     target = section?.id ?? "";
@@ -119,9 +126,10 @@ export function lineOf(piece: Piece, reason: Reason, model = true): Line {
   return {
     reason,
     proof: part(Boolean(reason.proof.trim()), ["link", "proof", "separate"]),
-    answer: part(Boolean(reason.objection.trim() && reason.answer.trim()), ["objection"]),
+    answer: part(Boolean((reason.objection.trim() || reason.rival.trim()) && reason.answer.trim()), ["objection"]),
     page,
     says,
+    good: done && page !== "hole",
     step,
     target,
     keystone: piece.reasons.length > 1 && piece.opposition?.keystone === reason.id && piece.opposition.of === piece.claim.text.trim(),
@@ -129,20 +137,22 @@ export function lineOf(piece: Piece, reason: Reason, model = true): Line {
 }
 
 /** Whether the case against the whole claim has been met. */
-export function oppositionState(piece: Piece): "none" | "stale" | "unanswered" | "failing" | "answered" {
+export function oppositionState(piece: Piece): "none" | "stale" | "unanswered" | "untested" | "failing" | "answered" {
   const o = piece.opposition;
   if (!o) return "none";
   if (o.of !== piece.claim.text.trim()) return "stale";
   const reply = o.reply.trim();
   if (!reply) return "unanswered";
-  return o.judged?.of === reply && !o.judged.met && o.stoodOn !== reply ? "failing" : "answered";
+  if (o.stoodOn === reply) return "answered";
+  if (o.judged?.of !== reply) return "untested";
+  return o.judged.met ? "answered" : "failing";
 }
 
 export const holeCount = (piece: Piece): number =>
   piece.reasons.reduce((n, r) => {
     const line = lineOf(piece, r);
     return n + [line.proof, line.answer, line.page].filter((p) => p === "hole").length;
-  }, 0) + (["answered", "none"].includes(oppositionState(piece)) ? 0 : 1);
+  }, 0) + (["answered", "none", "untested"].includes(oppositionState(piece)) ? 0 : 1);
 
 /* Steps */
 
@@ -162,11 +172,12 @@ export function isSettled(piece: Piece, step: Step): boolean {
     case "draft":
       return (
         piece.sections.length > 0 &&
+        (piece.claim.locked || !isWhole(piece)) &&
         piece.sections.every((s) => (s.kind === "loose" || s.text.trim()) && !writtenForOldClaim(piece, s)) &&
         liveNotes(piece).length === 0
       );
     case "read":
-      return readingIsCurrent(piece) && piece.reading?.verdict === "yes";
+      return readingIsCurrent(piece) && piece.reading?.verdict === "yes" && liveNotes(piece).length === 0;
   }
 }
 
@@ -196,7 +207,10 @@ export interface Move {
   /** The reason, section or note this move is about. */
   target?: string;
   done?: boolean;
+  /** The button that does it, so 1 press is enough. */
+  act?: Act;
 }
+export type Act = "claim" | "case" | "judge" | "read";
 
 /** The one thing to do next. The writer is free to ignore it. Without a model, nothing waits on a test. */
 export function nextMove(piece: Piece, model = true): Move {
@@ -204,7 +218,10 @@ export function nextMove(piece: Piece, model = true): Move {
     if (piece.asking?.ready) return { step: "claim", say: "Put your claim in one sentence", target: "claim" };
     return { step: "claim", say: piece.asking ? shorten(piece.asking.question, 110) : "Say what you want to argue", target: "question" };
   }
-  if (!piece.claim.locked) return { step: "claim", say: "Test your claim, then lock it", target: "claim" };
+  if (!piece.claim.locked) {
+    const tested = !model || piece.claimCheck?.of === piece.claim.text.trim();
+    return tested ? { step: "claim", say: "Lock your claim, or mend it", target: "claim" } : { step: "claim", say: "Test your claim", target: "claim", act: "claim" };
+  }
 
   if (piece.reasons.length === 0) return { step: "case", say: "Give your first reason" };
   const states = piece.reasons.map((r) => ({ r, s: reasonState(piece, r) }));
@@ -223,8 +240,9 @@ export function nextMove(piece: Piece, model = true): Move {
     if (weak) return { step: "case", say: "Mend the weak reason, or stand on it", target: weak.r.id };
     const opposition = oppositionState(piece);
     if (states.some(({ s }) => s.is === "untested") || opposition === "none" || opposition === "stale") {
-      return { step: "case", say: "Test the whole case", target: "opposition" };
+      return { step: "case", say: "Test the whole case", target: "opposition", act: "case" };
     }
+    if (opposition === "untested") return { step: "case", say: "See if your answer settles it", target: "opposition", act: "judge" };
     if (opposition === "unanswered" || opposition === "failing") return { step: "case", say: "Answer the case against you", target: "opposition" };
   }
 
@@ -237,14 +255,14 @@ export function nextMove(piece: Piece, model = true): Move {
     return { step: "draft", say, target: empty.id };
   }
   const old = piece.sections.find((s) => writtenForOldClaim(piece, s));
-  if (old) return { step: "draft", say: "Check what you wrote for the old claim", target: old.id };
+  if (old) return { step: "draft", say: isWhole(piece) ? "Bring your draft up to your claim" : "Check what you wrote for the old claim", target: old.id };
   const read = model && readingIsCurrent(piece);
   if (read && piece.reading?.verdict !== "yes") return { step: "read", say: "Decide if that is what you meant" };
   const notes = liveNotes(piece);
   if (notes.length) return { step: "draft", say: `Deal with ${count(notes.length, "note")}`, target: notes[0].id };
 
   if (!model) return { step: "read", say: "Read it through and take it with you", done: piece.step === "read" };
-  if (!piece.reading) return { step: "read", say: "Have it read by a stranger" };
-  if (!read) return { step: "read", say: "Your paper changed. Have it read again" };
+  if (!piece.reading) return { step: "read", say: "Have it read by a stranger", act: "read" };
+  if (!read) return { step: "read", say: "Your paper changed. Have it read again", act: "read" };
   return { step: "read", say: "Finished. Take it with you", done: true };
 }

@@ -2,13 +2,13 @@ import { useState } from "react";
 import { blocks, fileName, toMarkdown } from "../../export";
 import { draftText, newId, wordCount, type Note } from "../../model";
 import { readWhole } from "../../partner";
-import { liveNotes, readingIsCurrent } from "../../path";
+import { liveNotes, readingIsCurrent, writtenForOldClaim } from "../../path";
 import { saveFile } from "../../runtime";
 import { AskButton, Says } from "../fields";
 import type { StepProps } from "../Room";
 import { KIND_NAMES } from "./Draft";
 
-const FROM_READING = new Set<Note["kind"]>(["attack", "lost"]);
+const FROM_READING = new Set<Note["kind"]>(["attack", "lost", "asked"]);
 
 /** Two readers who only know what the page says: a stranger and an opponent. */
 export function Read({ piece, edit, asker, go }: StepProps) {
@@ -18,6 +18,16 @@ export function Read({ piece, edit, asker, go }: StepProps) {
   const reading = piece.reading;
   const current = readingIsCurrent(piece);
   const hits = liveNotes(piece).filter((n) => FROM_READING.has(n.kind));
+  const old = piece.sections.filter((s) => writtenForOldClaim(piece, s)).length;
+  /** Something said about the whole paper goes to the end of the draft as a note, so it can be answered there. */
+  const take = (kind: "asked" | "attack", words: string) => {
+    const there = piece.notes.find((n) => n.text === words && n.state === "open");
+    const section = [...piece.sections].reverse().find((s) => s.text.trim());
+    if (!section) return;
+    const note: Note = there ?? { id: newId(), sectionId: section.id, quote: "", kind, text: words, state: "open" };
+    if (!there) edit((p) => ({ ...p, notes: [note, ...p.notes] }));
+    go("draft", note.id);
+  };
   const judge = (verdict: "yes" | "no") => edit((p) => (p.reading ? { ...p, reading: { ...p.reading, verdict } } : p));
 
   if (!text) {
@@ -80,7 +90,13 @@ export function Read({ piece, edit, asker, go }: StepProps) {
             </div>
           </div>
           {reading.moved && <Says label="Did it move them?">{reading.moved}</Says>}
-          {reading.stillAsking && <Says label="The question they were left with">{reading.stillAsking}</Says>}
+          {reading.before && <p className="fine">The reader before said: {reading.before}</p>}
+          {reading.stillAsking && (
+            <div className="answerable">
+              <Says label="The question they were left with">{reading.stillAsking}</Says>
+              {current && <button className="link start-self" onClick={() => take("asked", reading.stillAsking)}>Answer it in the draft</button>}
+            </div>
+          )}
           {(reading.reasons.length > 0 || piece.heard.length > 0) && (
             <details>
               <summary>What stuck</summary>
@@ -115,6 +131,7 @@ export function Read({ piece, edit, asker, go }: StepProps) {
         <section className={current || !reading ? "opposition" : "opposition stale"}>
           <h3>Your opponent</h3>
           <Says label="Why they say you are wrong">{piece.opponent}</Says>
+          {current && <button className="link start-self" onClick={() => take("attack", piece.opponent)}>Answer it in the draft</button>}
         </section>
       )}
       {hits.length > 0 && (
@@ -123,15 +140,20 @@ export function Read({ piece, edit, asker, go }: StepProps) {
           {hits.map((n) => (
             <button key={n.id} className="hit" onClick={() => go("draft", n.id)}>
               <span className="eyebrow">{KIND_NAMES[n.kind]}</span>
-              <span className="quote">{n.quote}</span>
+              {n.quote && <span className="quote">{n.quote}</span>}
               <span>{n.text}</span>
               <span className="take">Answer it in the draft</span>
             </button>
           ))}
         </section>
       )}
+      {old > 0 && (
+        <p className="fine">
+          {old === 1 ? "1 part was" : `${old} parts were`} written before you settled this claim. <button className="link" onClick={() => go("draft")}>Check first</button>
+        </p>
+      )}
       <div className="row">
-        <AskButton asker={asker} name="read" strong={!current} disabled={words < 60} working="2 readers have your paper" onAsk={read}>
+        <AskButton asker={asker} name="read" act="read" strong={!current} disabled={words < 60} working="2 readers have your paper" onAsk={read}>
           {reading ? "Have it read again" : "Have it read"}
         </AskButton>
         {words < 60 && <p className="fine">There isn't enough on the page to read yet.</p>}

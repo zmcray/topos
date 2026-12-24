@@ -3,7 +3,7 @@ import { blocks, fileName, toMarkdown } from "../../studio/src/export";
 import { findQuote, offersWording } from "../../studio/src/guard";
 import * as m from "../../studio/src/model";
 import * as partner from "../../studio/src/partner";
-import { holeCount, isSettled, lineOf, liveNotes, nextMove, reasonState, stepState } from "../../studio/src/path";
+import { holeCount, isSettled, lineOf, liveNotes, nextMove, openNotes, reasonState, stateWords, stepState, writtenForOldClaim } from "../../studio/src/path";
 import { createSaver, deviceStore, heldPieces, hold, MAX_BYTES, newestCopy, reconcile, release, stamp } from "../../studio/src/store";
 
 const full = (claim: string): m.Reason => ({ ...m.newReason(claim), proof: "p", objection: "o", answer: "a" });
@@ -20,14 +20,15 @@ function paper(): m.Piece {
 
 const verdict = (p: m.Piece, r: m.Reason, fails: m.ReasonTestId[] = []): m.Verdict => ({
   of: m.reasonPrint(p, r),
+  claim: p.claim.text,
   tests: m.REASON_TESTS.map((id) => ({ id, holds: !fails.includes(id), why: "w" })),
   question: "q",
 });
 const opposed = (p: m.Piece, reply = ""): m.Opposition => ({
-  of: p.claim.text, against: "No", unstated: "u", question: "q", keystone: null, reply, judged: null, stoodOn: "",
+  of: p.claim.text, against: "No", unstated: "u", question: "q", keystone: null, reply, judged: reply ? { of: reply, met: true, why: "w" } : null, stoodOn: "",
 });
 const reading = (p: m.Piece, verdict: m.Reading["verdict"] = null): m.Reading => ({
-  of: m.fingerprint(m.draftText(p)), understood: "u", moved: "m", reasons: [], lost: null, stillAsking: "", verdict,
+  of: m.fingerprint(m.draftText(p)), understood: "u", moved: "m", before: "", reasons: [], lost: null, stillAsking: "", verdict,
 });
 
 group("the path", () => {
@@ -49,6 +50,8 @@ group("the path", () => {
     p = m.editReason(p, p.reasons[0].id, { verdict: verdict(p, p.reasons[0]) });
     p.opposition = opposed(p);
     expect(say()).toBe("Answer the case against you");
+    p.opposition = { ...opposed(p, "Yes"), judged: null };
+    expect([isSettled(p, "case"), nextMove(p).act]).toEqual([false, "judge"]);
     p.opposition = opposed(p, "Yes");
     expect(isSettled(p, "case")).toBe(true);
     expect(say()).toBe("Start the draft");
@@ -63,6 +66,7 @@ group("the path", () => {
     expect(say()).toBe("Decide if that is what you meant");
     p.reading.verdict = "yes";
     expect(nextMove(p)).toMatchObject({ say: "Deal with 1 note", target: "a" });
+    expect(isSettled(p, "read")).toBe(false);
     p = m.settleNote(p, "a", "kept");
     expect(nextMove(p).done).toBe(true);
     p = m.editSection(p, p.sections[0].id, { text: "Other words." });
@@ -109,9 +113,35 @@ group("an honest case", () => {
     expect([isSettled(p, "case"), isSettled(p, "draft"), holeCount(p)]).toEqual([true, true, 0]);
     p = m.lockClaim(m.setClaim(m.reopenClaim(p), "Something else."));
     expect([isSettled(p, "case"), isSettled(p, "draft")]).toEqual([false, false]);
-    expect(reasonState(p, p.reasons[0]).is).toBe("untested");
+    expect(stateWords(p, p.reasons[0], true)).toBe("Tested on your old claim");
     expect(p.claim.past).toContain("Remote teams fail when managers stop writing things down.");
     expect(nextMove(p).say).toBe("Test the whole case");
+    /* A stray edit doesn't make a section fit the new claim. Only the writer can say so. */
+    const { id } = p.sections[1];
+    p = m.editSection(p, id, { text: "Written. " });
+    expect(writtenForOldClaim(p, p.sections[1])).toBe(true);
+    p = m.editSection(p, id, { forClaim: p.claim.text });
+    expect(writtenForOldClaim(p, p.sections[1])).toBe(false);
+  });
+
+  it("asks a draft the writer brought to say the claim they locked", () => {
+    let p: m.Piece = { ...m.newPiece(), sections: [m.newSection("whole", null, "Open late. It costs nothing.")] };
+    p = m.lockClaim(m.setClaim(p, "Open late 2 nights a week."));
+    expect(isSettled(p, "draft")).toBe(false);
+    p = m.editSection(p, p.sections[0].id, { text: "Open late 2 nights a week. It costs little." });
+    expect(isSettled(p, "draft")).toBe(true);
+  });
+
+  it("takes Topos's objection when the writer clears their own", () => {
+    let p = paper();
+    p = m.editReason(p, p.reasons[0].id, { objection: "", rival: "A harder one" });
+    expect(reasonState(p, p.reasons[0]).is).toBe("untested");
+  });
+
+  it("keeps a half-written answer when its question goes away", () => {
+    const p = m.keepAnswer({ ...m.newPiece(), answering: " Because of June. " }, "Why?");
+    expect([p.answering, p.talk[0].question, p.talk[0].answer]).toEqual(["", "Why?", "Because of June."]);
+    expect(m.keepAnswer(p, "Why?")).toBe(p);
   });
 
   it("draws the first hole where the writer can fix it", () => {
@@ -127,12 +157,14 @@ group("an honest case", () => {
     expect(line()).toMatchObject({ proof: "hole", says: "No proof yet" });
   });
 
-  it("lets a note go when its sentence is rewritten", () => {
+  it("stops counting a note when its sentence is rewritten, but keeps it in view", () => {
     let p = paper();
     p.notes = [{ id: "n", sectionId: p.sections[1].id, quote: "Section 1 says", text: "t", kind: "leap", state: "open" }];
     expect(liveNotes(p)).toHaveLength(1);
     p = m.editSection(p, p.sections[1].id, { text: "All new." });
-    expect(liveNotes(p)).toHaveLength(0);
+    expect([liveNotes(p).length, openNotes(p).length]).toEqual([0, 1]);
+    p.notes = [{ ...p.notes[0], quote: "" }];
+    expect(liveNotes(p)).toHaveLength(1);
   });
 });
 
@@ -161,6 +193,12 @@ group("the page", () => {
     p = m.editReason(p, p.reasons[0].id, { claim: "" });
     p = m.moveReason(p, p.reasons[0].id, 1);
     expect(p.sections.map((s) => s.kind)).toEqual(["opening", "reason", "reason", "closing"]);
+  });
+
+  it("reads a title off the top of a pasted draft, and only a title", () => {
+    expect(m.splitTitle("# Open late\n\nThe library shuts at 6.")).toEqual({ title: "Open late", text: "The library shuts at 6." });
+    expect(m.splitTitle("The library shuts at 6.\nWe pay.").title).toBe("");
+    expect(m.splitTitle("Open late").title).toBe("");
   });
 
   it("leaves a draft the writer brought in one piece", () => {
@@ -283,6 +321,9 @@ group("the partner", () => {
     const prompt = (ask.mock.calls as unknown as string[][])[0][0];
     expect(prompt).not.toContain(p.claim.text);
     expect(prompt).toContain("Section 0 says");
+    const other = answering({ case: "No.", attacks: [] });
+    await partner.takeOtherSide(other, p);
+    expect((other.mock.calls as unknown as string[][])[0][0]).not.toContain(p.reasons[0].claim);
     expect(reading.of).toBe(m.fingerprint(m.draftText(p)));
   });
 
