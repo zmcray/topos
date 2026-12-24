@@ -216,3 +216,20 @@ What the plan missed:
 New pattern:
 
 - For compounding agent quality, start with inspectable local examples in prompt context before adding embeddings, vector stores, or training infrastructure.
+
+## 2026-12-24 — MCR-6412 The Writing Room
+
+What worked:
+
+- Turning "never write for me" into code (`studio/src/guard.ts`) made the promise testable. The prompt asks for it, and the guard throws out replies that break it.
+- Looking a note's quote up in the text after every edit, instead of tracking positions, made notes, highlights and "you changed this sentence" the same small function.
+- One pure function for the next move drives the room, the shelf and the tests.
+
+What the plan missed:
+
+- A question the model has already asked is worth saving. Without that, closing the page threw it away and coming back cost another request.
+- Prompts need a live model to judge. Stand-in replies prove the plumbing and say nothing about whether the questions are good.
+
+New pattern:
+
+- To publish a Vite app as a Claude artifact, fold the script and styles into one HTML file, publish it, then declare capabilities. Declare first when an existing page gains a capability.
