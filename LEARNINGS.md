@@ -250,3 +250,20 @@ What the plan missed:
 New pattern:
 
 - Test a writing tool in 2 rounds with different writers. Let the first round decide what to cut, and use the second to find what the rebuild broke.
+
+## 2026-12-24 — Writing room, round 3 (100 agents)
+
+What worked:
+
+- Writing the same papers with and without Topos and judging them blind. All 12 writers said the first version helped. The judges preferred the papers written without it, 40 to 29.
+- Judging again after the rebuild. It came out worse, 65 to 7, and showed why: the objections talked writers into smaller asks.
+- After the prompts were changed to improve the plan instead of the claim, Topos won 5 of 6. That was one judge, two writers and topics used before, so it is a good sign and no proof.
+
+What the plan missed:
+
+- "Holds up under attack" and "convinces someone" are different goals. Every extra condition helped the first and hurt the second.
+- A tool that always finds one more thing never lets a paper end. Each test now has a way to say "nothing stronger is left".
+
+New pattern:
+
+- For any tool that coaches, compare finished work blind against work done without it. Ask the user what was annoying, never whether it helped.

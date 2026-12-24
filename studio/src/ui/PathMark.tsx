@@ -12,7 +12,6 @@ export function PathMark({ state }: { state: StepState }) {
   return (
     <span className={`mark ${state}`}>
       {state === "locked" ? <Lock size={14} aria-hidden="true" /> : state === "reopened" ? <LockOpen size={14} aria-hidden="true" /> : <i aria-hidden="true" />}
-      
     </span>
   );
 }

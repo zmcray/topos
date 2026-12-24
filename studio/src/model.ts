@@ -1,3 +1,5 @@
+import { findQuote } from "./guard";
+
 export type Step = "claim" | "case" | "draft" | "read";
 export const STEPS: Step[] = ["claim", "case", "draft", "read"];
 
@@ -22,11 +24,13 @@ export interface Test<Id extends string> {
   why: string;
 }
 
-export const CLAIM_TESTS = ["arguable", "specific", "size", "reader"] as const;
+export const CLAIM_TESTS = ["arguable", "specific", "reader"] as const;
 export type ClaimTestId = (typeof CLAIM_TESTS)[number];
 export interface ClaimCheck {
   /** The claim these results are about, so an edit makes them stale. */
   of: string;
+  /** Who it was tested for. */
+  reader: string;
   tests: Test<ClaimTestId>[];
   question: string;
 }
@@ -35,10 +39,8 @@ export const REASON_TESTS = ["link", "proof", "separate", "objection"] as const;
 export type ReasonTestId = (typeof REASON_TESTS)[number];
 /** The model answers 4 yes or no questions about a reason. Code decides what that adds up to. */
 export interface Verdict {
-  /** Fingerprint of the reason and the claim when it was tested. */
+  /** Fingerprint of the reason when it was tested. */
   of: string;
-  /** The claim it was tested against. */
-  claim: string;
   tests: Test<ReasonTestId>[];
   question: string;
 }
@@ -61,8 +63,6 @@ export interface Reason {
   found: Source[] | null;
   objection: string;
   objectionBy: "writer" | "topos";
-  /** An objection Topos raised after the writer had written their own. */
-  rival: string;
   answer: string;
   verdict: Verdict | null;
   /** Fingerprint at which the writer chose to stand on it, whatever the tests say. */
@@ -74,7 +74,6 @@ export interface Opposition {
   /** The claim it was made against. */
   of: string;
   against: string;
-  unstated: string;
   question: string;
   /** The reason the claim falls without. */
   keystone: string | null;
@@ -85,19 +84,29 @@ export interface Opposition {
   stoodOn: string;
 }
 
+/** A case against the claim that the writer has answered. Kept, because the answer belongs in the paper. */
+export interface Answered {
+  id: string;
+  against: string;
+  reply: string;
+}
+
 /** The writer's own lines that look like reasons, copied exactly, for them to take or leave. */
 export interface Lead {
   claim: string;
   proof: string;
 }
 export interface Leads {
+  /** Fingerprint of the words that were searched. */
+  of: string;
   claims: string[];
   reasons: Lead[];
 }
 
 export interface Section {
   id: string;
-  kind: "opening" | "reason" | "loose" | "whole" | "closing";
+  /** "against" is where the case against the claim gets met. */
+  kind: "opening" | "reason" | "against" | "loose" | "whole" | "closing";
   reasonId: string | null;
   heading: string;
   text: string;
@@ -105,7 +114,10 @@ export interface Section {
   forClaim: string;
 }
 
-export const NOTE_KINDS = ["unsupported", "leap", "contradicts", "missing", "sums", "repeats", "unclear", "borrowed", "lost", "asked", "attack"] as const;
+/** What a note on a section can be about. */
+export const EDITOR_KINDS = ["buried", "missing", "leap", "unsupported", "contradicts", "sums", "unclear", "cut"] as const;
+/** "lost" and "attack" come from the reader. The last 3 are only in older papers. */
+export const NOTE_KINDS = [...EDITOR_KINDS, "lost", "attack", "asked", "repeats", "borrowed"] as const;
 export type NoteKind = (typeof NOTE_KINDS)[number];
 
 export interface Note {
@@ -122,14 +134,21 @@ export interface Reading {
   /** Fingerprint of the draft that was read. */
   of: string;
   understood: string;
-  /** Whether it changed the reader's mind, and what did it or stopped it. */
+  /** Yes or no, and what decided it. */
   moved: string;
-  /** What the reader before this one said about being moved. */
-  before: string;
-  reasons: string[];
-  lost: { quote: string; why: string } | null;
-  stillAsking: string;
-  verdict: "yes" | "no" | null;
+  /** Good enough to send, in this reader's judgment. */
+  ready: boolean;
+  /** What a fair opponent will still say. */
+  against: string;
+  /** How many times the paper has been read, this one included. */
+  round: number;
+}
+
+/** Something the writer doesn't know yet. Topos stops asking for it. */
+export interface Unknown {
+  id: string;
+  question: string;
+  found: string;
 }
 
 export interface Piece {
@@ -138,24 +157,26 @@ export interface Piece {
   reader: string;
   createdAt: number;
   updatedAt: number;
+  /** The tab that wrote this version. With `updatedAt`, it names the version. */
   device: string;
+  /** The newest version of each other tab that this one was built on. */
+  has: Record<string, number>;
   step: Step;
   talk: Turn[];
   asking: Interview | null;
   /** An answer being typed. */
   answering: string;
-  claim: { text: string; locked: boolean; past: string[] };
+  claim: { text: string; locked: boolean; past: string[]; /** Locked once, then opened again. */ reopened: boolean };
   claimCheck: ClaimCheck | null;
   leads: Leads | null;
   reasons: Reason[];
   opposition: Opposition | null;
+  /** Earlier cases against the claim, and what the writer said to them. */
+  answered: Answered[];
   sections: Section[];
   notes: Note[];
-  /** The opponent's opening words from the last full read. */
-  opponent: string;
   reading: Reading | null;
-  /** What earlier cold readers took away, oldest first. */
-  heard: string[];
+  unknowns: Unknown[];
 }
 
 export const newId = (): string =>
@@ -169,20 +190,21 @@ export function newPiece(now = Date.now()): Piece {
     createdAt: now,
     updatedAt: now,
     device: "",
+    has: {},
     step: "claim",
     talk: [],
     asking: null,
     answering: "",
-    claim: { text: "", locked: false, past: [] },
+    claim: { text: "", locked: false, past: [], reopened: false },
     claimCheck: null,
     leads: null,
     reasons: [],
     opposition: null,
+    answered: [],
     sections: [],
     notes: [],
-    opponent: "",
     reading: null,
-    heard: [],
+    unknowns: [],
   };
 }
 
@@ -195,7 +217,6 @@ export const newReason = (claim = "", proof = ""): Reason => ({
   found: null,
   objection: "",
   objectionBy: "writer",
-  rival: "",
   answer: "",
   verdict: null,
   stoodOn: "",
@@ -242,7 +263,6 @@ export function readPiece(value: unknown): Piece | null {
   const asking = obj(v.asking);
   const opposition = obj(v.opposition);
   const reading = obj(v.reading);
-  const lost = obj(reading.lost);
   const leads = obj(v.leads);
   const judged = obj(opposition.judged);
   const claimTests = tests(check.tests, CLAIM_TESTS);
@@ -261,6 +281,7 @@ export function readPiece(value: unknown): Piece | null {
     createdAt: num(v.createdAt),
     updatedAt: num(v.updatedAt),
     device: str(v.device),
+    has: Object.fromEntries(Object.entries(obj(v.has)).filter((e): e is [string, number] => num(e[1]) > 0)),
     step: OLD_STEPS[str(v.step)] ?? oneOf(v.step, STEPS, "claim"),
     talk: [
       ...list(v.talk, (t) => ({ id: str(t.id) || newId(), question: str(t.question), answer: str(t.answer) })),
@@ -271,13 +292,13 @@ export function readPiece(value: unknown): Piece | null {
       ? { question: str(asking.question), ready: asking.ready === true, closest: str(asking.closest) }
       : null,
     answering: str(v.answering),
-    claim: { text: str(claim.text), locked: claim.locked === true, past: strings(claim.past) },
+    claim: { text: str(claim.text), locked: claim.locked === true, past: strings(claim.past), reopened: claim.reopened === true },
     claimCheck:
       check.of && claimTests.length === CLAIM_TESTS.length
-        ? { of: str(check.of), tests: claimTests, question: str(check.question) }
+        ? { of: str(check.of), reader: str(check.reader), tests: claimTests, question: str(check.question) }
         : null,
     leads: leads.reasons
-      ? { claims: strings(leads.claims), reasons: list(leads.reasons, (l) => ({ claim: str(l.claim), proof: str(l.proof) })) }
+      ? { of: str(leads.of), claims: strings(leads.claims), reasons: list(leads.reasons, (l) => ({ claim: str(l.claim), proof: str(l.proof) })) }
       : null,
     reasons: list(v.reasons, (r) => {
       const verdict = obj(r.verdict);
@@ -288,12 +309,12 @@ export function readPiece(value: unknown): Piece | null {
         link: str(r.link),
         sources: sources(r.sources),
         found: Array.isArray(r.found) ? sources(r.found) : null,
-        objection: str(r.objection),
-        objectionBy: oneOf(r.objectionBy, ["writer", "topos"] as const, "writer"),
-        rival: str(r.rival),
+        /* Papers from the second version could hold a second objection, from Topos. */
+        objection: str(r.objection).trim() ? str(r.objection) : str(r.rival),
+        objectionBy: str(r.objection).trim() ? oneOf(r.objectionBy, ["writer", "topos"] as const, "writer") : str(r.rival) ? "topos" : "writer",
         answer: str(r.answer),
         verdict: verdict.of
-          ? { of: str(verdict.of), claim: str(verdict.claim), tests: tests(verdict.tests, REASON_TESTS), question: str(verdict.question) }
+          ? { of: str(verdict.of), tests: tests(verdict.tests, REASON_TESTS), question: str(verdict.question) }
           : null,
         stoodOn: str(r.stoodOn),
       };
@@ -302,7 +323,6 @@ export function readPiece(value: unknown): Piece | null {
       ? {
           of: str(opposition.of),
           against: str(opposition.against),
-          unstated: str(opposition.unstated),
           question: str(opposition.question),
           keystone: str(opposition.keystone) || null,
           reply: str(opposition.reply),
@@ -310,9 +330,10 @@ export function readPiece(value: unknown): Piece | null {
           stoodOn: str(opposition.stoodOn),
         }
       : null,
+    answered: list(v.answered, (a) => ({ id: str(a.id) || newId(), against: str(a.against), reply: str(a.reply) })).filter((a) => a.reply),
     sections: list(v.sections, (s) => ({
       id: str(s.id) || newId(),
-      kind: oneOf(s.kind, ["opening", "reason", "loose", "whole", "closing"] as const, "loose"),
+      kind: oneOf(s.kind, ["opening", "reason", "against", "loose", "whole", "closing"] as const, "loose"),
       reasonId: str(s.reasonId) || null,
       heading: str(s.heading),
       text: str(s.text),
@@ -329,20 +350,18 @@ export function readPiece(value: unknown): Piece | null {
       })),
       ...oldAttacks,
     ],
-    opponent: str(v.opponent) || str(v.opposition),
     reading: reading.of
       ? {
-          of: str(reading.of),
+          /* An older reader who said no never said why in a way that still counts, so the paper is due another read. */
+          of: typeof reading.ready === "boolean" || reading.verdict === "yes" ? str(reading.of) : "older",
           understood: str(reading.understood),
           moved: str(reading.moved),
-          before: str(reading.before),
-          reasons: strings(reading.reasons),
-          lost: lost.quote ? { quote: str(lost.quote), why: str(lost.why) } : null,
-          stillAsking: str(reading.stillAsking),
-          verdict: reading.verdict === "yes" || reading.verdict === "no" ? reading.verdict : null,
+          ready: reading.ready === true || reading.verdict === "yes",
+          against: str(reading.against) || str(v.opponent),
+          round: num(reading.round) || 1,
         }
       : null,
-    heard: strings(v.heard),
+    unknowns: list(v.unknowns, (u) => ({ id: str(u.id) || newId(), question: str(u.question), found: str(u.found) })).filter((u) => u.question),
   };
 }
 
@@ -358,8 +377,25 @@ export function setClaim(piece: Piece, text: string): Piece {
 export function lockClaim(piece: Piece): Piece {
   const text = piece.claim.text.trim();
   if (!text) return piece;
-  return { ...piece, claim: { text, locked: true, past: remember(piece.claim.past, text) } };
+  const next = { ...piece, claim: { ...piece.claim, text, locked: true, past: remember(piece.claim.past, text) } };
+  if (!piece.opposition || piece.opposition.of === text) return next;
+  /* The case against another claim is over. What the writer said to it is kept, and each reason is due another test. */
+  const reasons = next.reasons.map((r) => (r.verdict ? { ...r, verdict: { ...r.verdict, of: "another claim" } } : r));
+  return { ...setAsideCase(next), reasons, opposition: null };
 }
+
+export const DONT_KNOW = "I don't know yet.";
+
+/** Keep the writer's answer to the case on the table, before another case takes its place. */
+export function setAsideCase(piece: Piece): Piece {
+  const o = piece.opposition;
+  const reply = o?.reply.trim();
+  if (!o || !reply || reply === DONT_KNOW || piece.answered.some((a) => a.against === o.against)) return piece;
+  return { ...piece, answered: [...piece.answered, { id: newId(), against: o.against, reply }] };
+}
+
+/** Every case against the claim that has an answer, in the order they were made. */
+export const answers = (piece: Piece): Answered[] => setAsideCase(piece).answered;
 
 /** Every wording that was tested or locked is kept, so the writer can see how the claim moved. */
 export const rememberClaim = (piece: Piece): Piece => ({
@@ -369,12 +405,15 @@ export const rememberClaim = (piece: Piece): Piece => ({
 
 export const reopenClaim = (piece: Piece): Piece => {
   const next = rememberClaim(piece);
-  return { ...next, claim: { ...next.claim, locked: false } };
+  return { ...next, claim: { ...next.claim, locked: false, reopened: next.claim.locked || next.claim.reopened } };
 };
 
 export function editReason(piece: Piece, id: string, change: Partial<Reason>): Piece {
-  return { ...piece, reasons: piece.reasons.map((r) => (r.id === id ? { ...r, ...change } : r)) };
+  const reasons = piece.reasons.map((r) => (r.id === id ? { ...r, ...change } : r));
+  /* One that failed for repeating this one is tested again, now that this one says something else. */
+  return { ...piece, reasons: change.claim === undefined ? reasons : reasons.map((r) => (r.id === id ? r : unrepeat(r))) };
 }
+const unrepeat = (r: Reason): Reason => (r.verdict?.tests.some((t) => t.id === "separate" && !t.holds) ? { ...r, verdict: null } : r);
 
 export function moveReason(piece: Piece, id: string, by: -1 | 1): Piece {
   const from = piece.reasons.findIndex((r) => r.id === id);
@@ -385,8 +424,12 @@ export function moveReason(piece: Piece, id: string, by: -1 | 1): Piece {
   return relay({ ...piece, reasons });
 }
 
+/** A reason that failed for repeating another one is tested again, since that one may be gone. */
 export const removeReason = (piece: Piece, id: string): Piece =>
-  relay({ ...piece, reasons: piece.reasons.filter((r) => r.id !== id) });
+  relay({
+    ...piece,
+    reasons: piece.reasons.filter((r) => r.id !== id).map(unrepeat),
+  });
 
 /** Put a removed reason back where it was, and give its section back to it. */
 export function restoreReason(piece: Piece, reason: Reason, index: number, section: Section | undefined): Piece {
@@ -412,7 +455,7 @@ const relay = (piece: Piece): Piece => (piece.sections.length ? layOut(piece) : 
 export const isWhole = (piece: Piece): boolean => piece.sections.some((s) => s.kind === "whole");
 
 /**
- * Match the page to the argument: an opening, one section per reason in order, a closing.
+ * Match the page to the argument: an opening, one section per reason in order, the case against it, a closing.
  * Written text is never dropped. A section whose reason is gone stays on the page as "loose".
  * A draft the writer brought with them stays in one piece.
  */
@@ -427,11 +470,13 @@ export function layOut(piece: Piece): Piece {
     if (mine) return [mine];
     return r.claim.trim() ? [newSection("reason", r.id)] : [];
   });
-  const kept = new Set([opening.id, closing.id, ...reasons.map((s) => s.id)]);
+  /* Meeting the other side is often the best part of a paper, so it has a place from the start. A draft already under way is left alone. */
+  const met = old.find((s) => s.kind === "against") ?? (answers(piece).length && !old.some(written) ? newSection("against") : null);
+  const kept = new Set([opening.id, closing.id, met?.id, ...reasons.map((s) => s.id)]);
   const loose = old
     .filter((s) => !kept.has(s.id) && written(s))
     .map((s): Section => ({ ...s, kind: "loose", reasonId: null }));
-  const sections = [opening, ...reasons, ...loose, closing];
+  const sections = [opening, ...reasons, ...loose, ...(met ? [met] : []), closing];
   const ids = new Set(sections.map((s) => s.id));
   return { ...piece, sections, notes: piece.notes.filter((n) => ids.has(n.sectionId)) };
 }
@@ -442,6 +487,26 @@ export function editSection(piece: Piece, id: string, change: Partial<Section>):
   const forClaim = (s: Section) => (change.text === undefined || s.kind === "whole" || (s.text.trim() && s.forClaim) ? s.forClaim : claim);
   return { ...piece, sections: piece.sections.map((s) => (s.id === id ? { ...s, forClaim: forClaim(s), ...change } : s)) };
 }
+
+/** The writer has checked the draft against a claim they changed. */
+export const stillFits = (piece: Piece): Piece => ({
+  ...piece,
+  sections: piece.sections.map((s) => (s.forClaim ? { ...s, forClaim: piece.claim.text.trim() } : s)),
+});
+
+/** Swap a part of a draft the writer brought with the one before or after it. */
+export function moveSection(piece: Piece, id: string, by: -1 | 1): Piece {
+  const from = piece.sections.findIndex((s) => s.id === id);
+  const to = from + by;
+  if (from < 0 || to < 0 || to >= piece.sections.length) return piece;
+  const sections = [...piece.sections];
+  [sections[from], sections[to]] = [sections[to], sections[from]];
+  return { ...piece, sections };
+}
+
+/** Put a question aside until the writer has found out. It counts as answered. */
+export const park = (piece: Piece, question: string): Piece =>
+  !question.trim() || piece.unknowns.some((u) => u.question === question) ? piece : { ...piece, unknowns: [...piece.unknowns, { id: newId(), question, found: "" }] };
 
 /** Add the writer's own earlier words to the end of a section. */
 export function placeWords(piece: Piece, sectionId: string, words: string, joint = "\n\n"): Piece {
@@ -461,9 +526,46 @@ export function keepAnswer(piece: Piece, question: string): Piece {
 /** A pasted draft often opens with its title on a line of its own. */
 export function splitTitle(text: string): { title: string; text: string } {
   const [first, ...rest] = text.trim().split("\n");
-  const title = first.replace(/^#+\s*/, "").trim();
-  const looksIt = rest.join("").trim() && title.split(/\s+/).length <= 12 && !/[.!:;,]$/.test(title);
+  const title = first.replace(/^#+\s*/, "").trim().replace(/^\*\*(.+)\*\*$/, "$1");
+  /* A line break alone may only be where the pasted text was wrapped. */
+  const apart = first.startsWith("#") || !rest[0]?.trim();
+  const looksIt = apart && rest.join("").trim() && title.split(/\s+/).length <= 12 && !/[.!:;,]$/.test(title);
   return looksIt ? { title, text: rest.join("\n").trim() } : { title: "", text: text.trim() };
+}
+
+const HEADING = /^#{1,6}\s+(.*\S)/;
+/** A short line in bold, standing alone, is how many people make a heading. */
+const boldHeading = (row: string): string | undefined => {
+  const words = /^\*\*([^*]+)\*\*$/.exec(row.trim())?.[1].trim();
+  return words && words.split(/\s+/).length <= 12 && !/[.!?,;]$/.test(words) ? words : undefined;
+};
+
+/** Cut a draft the writer brought at their own headings. Without any it stays in one piece. */
+export function splitDraft(text: string): Section[] {
+  const parts: Section[] = [];
+  const rows = text.trim().split("\n");
+  const marked = rows.some((row) => HEADING.test(row));
+  for (const row of rows) {
+    const heading = marked ? HEADING.exec(row)?.[1].replace(/\s+#+$/, "").replace(/^\*\*(.+)\*\*$/, "$1") : boldHeading(row);
+    if (heading) parts.push({ ...newSection("whole"), heading });
+    else if (parts.length) parts[parts.length - 1].text += `${row}\n`;
+    else parts.push(newSection("whole", null, `${row}\n`));
+  }
+  const kept = parts.map((s) => ({ ...s, text: s.text.trim() })).filter((s) => s.text || s.heading);
+  return kept.length ? kept : [newSection("whole", null, text.trim())];
+}
+
+/** Headings typed or pasted inside a part of a brought draft start parts of their own. */
+export function splitPart(piece: Piece, id: string): Piece {
+  const at = piece.sections.findIndex((s) => s.id === id);
+  const part = piece.sections[at];
+  if (part?.kind !== "whole" || !part.text.split("\n").some((row) => HEADING.test(row))) return piece;
+  const [first, ...rest] = splitDraft(part.text);
+  const own = first.heading ? { ...part, text: "" } : { ...part, text: first.text };
+  const parts = [...(own.text || own.heading ? [own] : []), ...(first.heading ? [first] : []), ...rest];
+  const sections = [...piece.sections.slice(0, at), ...parts, ...piece.sections.slice(at + 1)];
+  const home = (n: Note) => (n.sectionId === id ? (parts.find((s) => findQuote(s.text, n.quote))?.id ?? parts[0].id) : n.sectionId);
+  return { ...piece, sections, notes: piece.notes.map((n) => ({ ...n, sectionId: home(n) })) };
 }
 
 export const settleNote = (piece: Piece, id: string, state: Note["state"]): Piece => ({
@@ -473,11 +575,17 @@ export const settleNote = (piece: Piece, id: string, state: Note["state"]): Piec
 
 /* Reading the piece. */
 
+/** Fewer words than this and a reader has nothing to go on. */
+export const ENOUGH_TO_READ = 60;
+
 export const wordCount = (text: string): number => text.match(/[\p{L}\p{N}][\p{L}\p{N}'’.,-]*/gu)?.length ?? 0;
+
+/** A heading with nothing under it yet counts only in a draft the writer brought, where it may lead the next one. */
+export const onPage = (s: Section): boolean => Boolean(s.text.trim() || (s.kind === "whole" && s.heading.trim()));
 
 export const draftText = (piece: Piece): string =>
   piece.sections
-    .filter((s) => s.text.trim())
+    .filter(onPage)
     .map((s) => [s.heading.trim(), s.text.trim()].filter(Boolean).join("\n\n"))
     .join("\n\n");
 
@@ -490,7 +598,8 @@ export const ownWords = (piece: Piece): string =>
     piece.claim.text,
     ...piece.claim.past,
     ...piece.reasons.flatMap((r) => [r.claim, r.proof, r.link, r.objectionBy === "writer" ? r.objection : "", r.answer]),
-    piece.opposition?.reply ?? "",
+    ...piece.unknowns.map((u) => u.found),
+    ...answers(piece).map((a) => a.reply),
     draftText(piece),
   ]
     .filter(Boolean)
@@ -515,8 +624,6 @@ export function fingerprint(text: string): string {
   return `${text.length}.${(hash >>> 0).toString(36)}`;
 }
 
-/** Changes whenever the reason, or the claim it has to carry, changes. */
-export const reasonPrint = (piece: Piece, r: Reason): string =>
-  fingerprint(
-    [piece.claim.text, r.claim, r.proof, r.link, r.objection, r.rival, r.answer, ...r.sources.map((s) => s.url)].map((t) => t.trim()).join("\u0000"),
-  );
+/** Changes whenever the reason does. A changed claim leaves the result standing: the case against it is what gets made again. */
+export const reasonPrint = (r: Reason): string =>
+  fingerprint([r.claim, r.proof, r.link, r.objection, r.answer, ...r.sources.map((s) => s.url)].map((t) => t.trim()).join("\u0000"));
