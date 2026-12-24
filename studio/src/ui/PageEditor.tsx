@@ -1,4 +1,4 @@
-import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
+import { defaultKeymap, history, historyKeymap, isolateHistory } from "@codemirror/commands";
 import { Compartment, EditorState, StateEffect, StateField, Transaction } from "@codemirror/state";
 import { Decoration, EditorView, keymap, placeholder, type DecorationSet } from "@codemirror/view";
 import { useEffect, useRef } from "react";
@@ -7,6 +7,7 @@ import { findQuote } from "../guard";
 export interface Highlight {
   id: string;
   quote: string;
+  hot?: boolean;
 }
 
 const setHighlights = StateEffect.define<Highlight[]>();
@@ -21,7 +22,7 @@ const highlights = StateField.define<{ list: Highlight[]; marks: DecorationSet }
     const text = tr.state.doc.toString();
     const ranges = list.flatMap((h) => {
       const span = findQuote(text, h.quote);
-      return span ? [Decoration.mark({ class: "noted", attributes: { "data-note": h.id } }).range(span.from, span.to)] : [];
+      return span ? [Decoration.mark({ class: h.hot ? "noted hot" : "noted", attributes: { "data-note": h.id } }).range(span.from, span.to)] : [];
     });
     return { list, marks: Decoration.set(ranges, true) };
   },
@@ -55,9 +56,10 @@ export function PageEditor({ label, value, hint, notes, onChange, onFocus, onPic
           history(),
           keymap.of([...defaultKeymap, ...historyKeymap]),
           EditorView.lineWrapping,
+          EditorView.scrollMargins.of(() => ({ top: 110, bottom: 90 })),
           ghost.current.of(placeholder(hint)),
           highlights,
-          EditorView.contentAttributes.of({ "aria-label": label, spellcheck: "true", autocorrect: "on", autocapitalize: "sentences" }),
+          EditorView.contentAttributes.of({ "aria-label": label, dir: "auto", spellcheck: "true", autocorrect: "on", autocapitalize: "sentences" }),
           EditorView.updateListener.of((u) => {
             if (u.docChanged && !u.transactions.some((t) => t.annotation(Transaction.remote))) calls.current.onChange(u.state.doc.toString());
           }),
@@ -89,7 +91,7 @@ export function PageEditor({ label, value, hint, notes, onChange, onFocus, onPic
     while (end < now.length - start && end < value.length - start && now[now.length - 1 - end] === value[value.length - 1 - end]) end++;
     editor.dispatch({
       changes: { from: start, to: now.length - end, insert: value.slice(start, value.length - end) },
-      annotations: Transaction.remote.of(true),
+      annotations: [Transaction.remote.of(true), isolateHistory.of("full")],
     });
   }, [value]);
 

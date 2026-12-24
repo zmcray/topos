@@ -107,6 +107,10 @@ export function explain(error: unknown): string {
       return "";
     case "wording":
       return "Topos started writing it for you, so that reply was thrown out. Ask again.";
+    case "unmatched":
+      return "The notes that came back didn't match your sentences, so they were thrown out. Ask again.";
+    case "timeout":
+      return "Claude took too long. Nothing in your paper changed. Ask again.";
     case "rate_limited":
       return e.reason === "usage_limit"
         ? "You have reached your Claude usage limit. Your paper is safe, and you can keep writing."

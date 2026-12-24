@@ -1,8 +1,9 @@
 import { Mic, Square } from "lucide-react";
-import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { Model, Dictation } from "../runtime";
 import { explain, MODEL_GONE } from "../runtime";
 import { insist, type Ask } from "../partner";
+import { scratch } from "../store";
 
 export const DictationContext = createContext<Dictation | null>(null);
 
@@ -68,17 +69,19 @@ interface WordsProps {
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
-  hint?: ReactNode;
-  look?: "plain" | "claim" | "quiet";
+  look?: "plain" | "claim" | "headline" | "quiet";
   hideLabel?: boolean;
-  autoFocus?: boolean;
+  /** Take the cursor when it appears, unless the writer is typing somewhere else. */
+  eager?: boolean;
   /** Cmd or Ctrl with Enter. */
   onDone?: () => void;
   readOnly?: boolean;
+  /** No microphone. */
+  silent?: boolean;
 }
 
 /** A box that grows with what is written in it. */
-export function Words({ label, value, onChange, placeholder, hint, look = "plain", hideLabel, autoFocus, onDone, readOnly }: WordsProps) {
+export function Words({ label, value, onChange, placeholder, look = "plain", hideLabel, eager, onDone, readOnly, silent }: WordsProps) {
   const id = useId();
   const box = useRef<HTMLTextAreaElement>(null);
   const latest = useRef(value);
@@ -87,13 +90,19 @@ export function Words({ label, value, onChange, placeholder, hint, look = "plain
     const fit = () => {
       const el = box.current;
       if (!el) return;
+      const at = window.scrollY;
       el.style.height = "auto";
       el.style.height = `${el.scrollHeight + 2}px`;
+      if (window.scrollY !== at) window.scrollTo(window.scrollX, at);
     };
     fit();
     window.addEventListener("resize", fit);
     return () => window.removeEventListener("resize", fit);
   }, [value]);
+  useEffect(() => {
+    const free = !document.activeElement || document.activeElement === document.body;
+    if (eager && free && window.matchMedia("(pointer: fine)").matches) box.current?.focus({ preventScroll: true });
+  }, [eager]);
   const key = (e: KeyboardEvent) => {
     if (onDone && e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
       e.preventDefault();
@@ -103,20 +112,19 @@ export function Words({ label, value, onChange, placeholder, hint, look = "plain
   return (
     <div className={`words ${look}`}>
       <label htmlFor={id} className={hideLabel ? "hidden" : ""}>{label}</label>
-      {hint && <p className="hint">{hint}</p>}
       <div className="box">
         <textarea
           id={id}
           ref={box}
           rows={1}
+          dir="auto"
           value={value}
           placeholder={placeholder}
-          autoFocus={autoFocus}
           readOnly={readOnly}
           onKeyDown={key}
           onChange={(e) => onChange(e.target.value)}
         />
-        {!readOnly && <MicButton label={label} hear={(heard) => onChange(joinSpoken(latest.current, heard))} />}
+        {!readOnly && !silent && <MicButton label={label} hear={(heard) => onChange(joinSpoken(latest.current, heard))} />}
       </div>
     </div>
   );
@@ -128,50 +136,63 @@ export interface Asker {
   ready: boolean;
   loading: boolean;
   canSearch: boolean;
-  busy: string | null;
-  problem: { key: string; text: string } | null;
+  busy(key: string): boolean;
+  problem(key: string): string;
   run<T>(key: string, request: (ask: Ask, signal: AbortSignal) => Promise<T>, use: (result: T) => void): Promise<void>;
-  stop(): void;
+  stop(key: string): void;
 }
 
+const PATIENCE = { ask: 100_000, search: 240_000 };
+
+/** Each request has its own name, so a slow one never blocks the rest. */
 export function useAsker(model: Model | null | undefined, gone: () => void): Asker {
-  const [busy, setBusy] = useState<string | null>(null);
-  const [problem, setProblem] = useState<Asker["problem"]>(null);
-  const control = useRef<AbortController | null>(null);
-  useEffect(() => () => control.current?.abort(), []);
+  const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
+  const [problems, setProblems] = useState<Record<string, string>>({});
+  const running = useRef(new Map<string, AbortController>());
+  useEffect(() => {
+    const all = running.current;
+    return () => all.forEach((c) => c.abort());
+  }, []);
+  const mark = () => setBusy(new Set(running.current.keys()));
   return {
     ready: Boolean(model),
     loading: model === undefined,
     canSearch: model?.canSearch ?? false,
-    busy,
-    problem,
+    busy: (key) => busy.has(key),
+    problem: (key) => problems[key] ?? "",
     async run(key, request, use) {
       if (!model) return;
-      control.current?.abort();
+      running.current.get(key)?.abort();
       const mine = new AbortController();
-      control.current = mine;
-      setBusy(key);
-      setProblem(null);
+      running.current.set(key, mine);
+      mark();
+      setProblems(({ [key]: _, ...rest }) => rest);
+      let late: ReturnType<typeof setTimeout> | undefined;
+      const patience = new Promise<never>((_, reject) => {
+        late = setTimeout(() => reject({ code: "timeout" }), key.startsWith("sources") ? PATIENCE.search : PATIENCE.ask);
+      });
       try {
-        const result = await insist(model.ask, (ask) => request(ask, mine.signal));
+        const result = await Promise.race([insist(model.ask, (ask) => request(ask, mine.signal)), patience]);
         if (!mine.signal.aborted) use(result);
       } catch (error) {
         if (!mine.signal.aborted) {
           const text = explain(error);
-          if (text) setProblem({ key, text });
+          if (text) setProblems((all) => ({ ...all, [key]: text }));
           if (MODEL_GONE.has((error as { code?: string })?.code ?? "")) gone();
+          mine.abort();
         }
       } finally {
-        if (control.current === mine) {
-          control.current = null;
-          setBusy(null);
+        clearTimeout(late);
+        if (running.current.get(key) === mine) {
+          running.current.delete(key);
+          mark();
         }
       }
     },
-    stop() {
-      control.current?.abort();
-      control.current = null;
-      setBusy(null);
+    stop(key) {
+      running.current.get(key)?.abort();
+      running.current.delete(key);
+      mark();
     },
   };
 }
@@ -182,29 +203,28 @@ interface AskButtonProps {
   children: ReactNode;
   onAsk: () => void;
   strong?: boolean;
+  bare?: boolean;
   disabled?: boolean;
   working?: string;
 }
 
-/** One request at a time. While it runs, the same button stops it. */
-export function AskButton({ asker, name, children, onAsk, strong, disabled, working = "Thinking" }: AskButtonProps) {
-  if (!asker.ready && !asker.loading) {
-    return asker.problem?.key === name ? <p className="problem" role="alert">{asker.problem.text}</p> : null;
-  }
-  const mine = asker.busy === name;
+/** While a request runs, the same button stops it. */
+export function AskButton({ asker, name, children, onAsk, strong, bare, disabled, working = "Thinking" }: AskButtonProps) {
+  const problem = asker.problem(name) && <p className="problem" role="alert">{asker.problem(name)}</p>;
+  if (!asker.ready && !asker.loading) return problem || null;
   return (
-    <div className="ask">
-      {mine ? (
-        <button type="button" className="button" onClick={asker.stop}>
+    <>
+      {asker.busy(name) ? (
+        <button type="button" className="button" onClick={() => asker.stop(name)}>
           <span className="pulse" aria-hidden="true" /> <span role="status">{working}</span> <span className="stop">Stop</span>
         </button>
       ) : (
-        <button type="button" className={strong ? "button strong" : "button"} onClick={onAsk} disabled={disabled || asker.loading || asker.busy !== null}>
+        <button type="button" className={`button${strong ? " strong" : ""}${bare ? " bare" : ""}`} onClick={onAsk} disabled={disabled || asker.loading}>
           {children}
         </button>
       )}
-      {asker.problem?.key === name && <p className="problem" role="alert">{asker.problem.text}</p>}
-    </div>
+      {problem}
+    </>
   );
 }
 
@@ -214,6 +234,27 @@ export function Says({ children, label = "Topos asks" }: { children: ReactNode; 
     <div className="says" role="status">
       <span className="who">{label}</span>
       <p>{children}</p>
+    </div>
+  );
+}
+
+/** A place to answer something Topos said. What is typed is kept in this browser until it is sent. */
+export function Reply({ name, label, placeholder, send, onSend }: { name: string; label: string; placeholder?: string; send: string; onSend: (words: string) => void }) {
+  const kept = useMemo(() => scratch(name), [name]);
+  const [words, setWords] = useState(() => kept.read());
+  const change = (text: string) => {
+    setWords(text);
+    kept.write(text);
+  };
+  const done = () => {
+    if (!words.trim()) return;
+    onSend(words.trim());
+    change("");
+  };
+  return (
+    <div className="reply">
+      <Words label={label} hideLabel placeholder={placeholder} value={words} onChange={change} onDone={done} />
+      {words.trim() && <button type="button" className="button" onClick={done}>{send}</button>}
     </div>
   );
 }

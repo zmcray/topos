@@ -1,27 +1,29 @@
 import { ArrowRight, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { draftText, pieceName, shorten, wordCount, type Piece } from "../model";
-import { nextMove, settledCount } from "../path";
+import { nextMove } from "../path";
 import { OPENING_QUESTION } from "../partner";
+import { scratch } from "../store";
 import { Words } from "./fields";
-import { PathMarks } from "./PathMark";
+import { Bars } from "./Rail";
 
 interface Props {
   pieces: Piece[] | null;
   slow: boolean;
   onDevice: boolean;
-  begin: (thought: string, reader: string) => void;
+  model: boolean;
+  begin: (words: string, reader: string, isDraft: boolean) => void;
   open: (piece: Piece) => void;
   remove: (id: string) => Promise<void>;
 }
 
-export function Shelf({ pieces, slow, onDevice, begin, open, remove }: Props) {
+export function Shelf({ pieces, slow, onDevice, model, begin, open, remove }: Props) {
   const [latest, ...rest] = pieces ?? [];
   return (
     <div className="shelf">
       <header className="masthead">
         <h1>Topos</h1>
-        <p>You write the paper. Topos asks the next question, presses on the weak spots and argues the other side.</p>
+        <p>You write the paper. Topos asks the next question, finds the holes and argues the other side.</p>
       </header>
       {pieces === null ? (
         <p className="loading" role="status">{slow ? "Your papers are taking a while to open. Still trying." : "Opening your papers"}</p>
@@ -32,9 +34,9 @@ export function Shelf({ pieces, slow, onDevice, begin, open, remove }: Props) {
               <button className="latest" onClick={() => open(latest)}>
                 <span className="eyebrow">Pick up where you left off</span>
                 <span className="name">{pieceName(latest)}</span>
-                <span className="next">{nextMove(latest).say} <ArrowRight size={16} aria-hidden="true" /></span>
+                <span className="next">{nextMove(latest, model).say} <ArrowRight size={16} aria-hidden="true" /></span>
               </button>
-              <Facts piece={latest} remove={remove} />
+              <Facts piece={latest} model={model} remove={remove} />
             </section>
           )}
           {rest.length > 0 && (
@@ -43,9 +45,9 @@ export function Shelf({ pieces, slow, onDevice, begin, open, remove }: Props) {
                 <li key={piece.id}>
                   <button className="paper" onClick={() => open(piece)}>
                     <span className="name">{pieceName(piece)}</span>
-                    <span className="next">{nextMove(piece).say}</span>
+                    <span className="next">{nextMove(piece, model).say}</span>
                   </button>
-                  <Facts piece={piece} remove={remove} />
+                  <Facts piece={piece} model={model} remove={remove} />
                 </li>
               ))}
             </ul>
@@ -58,15 +60,13 @@ export function Shelf({ pieces, slow, onDevice, begin, open, remove }: Props) {
   );
 }
 
-function Facts({ piece, remove }: { piece: Piece; remove: (id: string) => Promise<void> }) {
+function Facts({ piece, model, remove }: { piece: Piece; model: boolean; remove: (id: string) => Promise<void> }) {
   const [sure, setSure] = useState(false);
   const words = wordCount(draftText(piece));
   return (
     <div className="facts">
-      <PathMarks piece={piece} />
-      <span className="count">
-        {settledCount(piece)} of 6 settled{words > 0 && `, ${words.toLocaleString()} words`}
-      </span>
+      <Bars piece={piece} model={model} />
+      {words > 0 && <span className="count">{words.toLocaleString()} words</span>}
       {sure ? (
         <span className="confirm">
           Delete this paper for good?
@@ -83,9 +83,23 @@ function Facts({ piece, remove }: { piece: Piece; remove: (id: string) => Promis
 }
 
 function Start({ begin, first }: { begin: Props["begin"]; first: boolean }) {
-  const [thought, setThought] = useState("");
-  const [reader, setReader] = useState("");
-  const go = () => thought.trim() && begin(thought, reader);
+  const kept = useMemo(() => ({ thought: scratch("thought"), draft: scratch("draft"), reader: scratch("reader") }), []);
+  const [thought, setThought] = useState(kept.thought.read);
+  const [draft, setDraft] = useState(kept.draft.read);
+  const [reader, setReader] = useState(kept.reader.read);
+  const [bringing, setBringing] = useState(() => Boolean(draft));
+  const words = bringing ? draft : thought;
+  const change = (text: string) => {
+    (bringing ? setDraft : setThought)(text);
+    kept[bringing ? "draft" : "thought"].write(text);
+  };
+  const go = () => {
+    if (!words.trim()) return;
+    kept[bringing ? "draft" : "thought"].write("");
+    kept.reader.write("");
+    begin(words, reader, bringing);
+  };
+  const heading = bringing ? "Paste your draft" : first ? OPENING_QUESTION : "Start another paper";
   return (
     <form
       className="start"
@@ -94,20 +108,32 @@ function Start({ begin, first }: { begin: Props["begin"]; first: boolean }) {
         go();
       }}
     >
-      <h2>{first ? OPENING_QUESTION : "Start another paper"}</h2>
+      <h2>{heading}</h2>
       <Words
-        label={OPENING_QUESTION}
+        key={bringing ? "draft" : "thought"}
+        label={bringing ? heading : OPENING_QUESTION}
         hideLabel
-        value={thought}
-        onChange={setThought}
+        value={words}
+        onChange={change}
         onDone={go}
-        placeholder="Say it badly. A rough version is enough to begin."
+        placeholder={bringing ? "The whole thing, as it is" : "Say it badly. A rough version is enough to begin."}
       />
       <label className="line">
         <span>Who needs to hear it?</span>
-        <input value={reader} onChange={(e) => setReader(e.target.value)} placeholder="A person or a group you can picture" />
+        <input
+          dir="auto"
+          value={reader}
+          onChange={(e) => {
+            setReader(e.target.value);
+            kept.reader.write(e.target.value);
+          }}
+          placeholder="A person or a group you can picture"
+        />
       </label>
-      <button className="button strong" disabled={!thought.trim()}>Start this paper</button>
+      <div className="row">
+        <button className="button strong" disabled={!words.trim()}>{bringing ? "Find the argument in it" : "Start this paper"}</button>
+        <button type="button" className="button bare" onClick={() => setBringing(!bringing)}>{bringing ? "Start from a thought instead" : "I already have a draft"}</button>
+      </div>
     </form>
   );
 }

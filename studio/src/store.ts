@@ -28,6 +28,28 @@ export interface Shelf {
   readonly length: number;
 }
 
+/** Text typed before there is a paper to keep it in. */
+export function scratch(key: string, shelf = browserShelf()): { read(): string; write(text: string): void } {
+  const at = `topos:scratch:${key}`;
+  return {
+    read() {
+      try {
+        return shelf?.getItem(at) ?? "";
+      } catch {
+        return "";
+      }
+    },
+    write(text) {
+      try {
+        if (text) shelf?.setItem(at, text);
+        else shelf?.removeItem(at);
+      } catch {
+        /* Full or blocked. */
+      }
+    },
+  };
+}
+
 function browserShelf(): Shelf | null {
   try {
     return globalThis.localStorage ?? null;
@@ -38,16 +60,20 @@ function browserShelf(): Shelf | null {
 
 export function hold(piece: Piece, shelf = browserShelf()): void {
   try {
-    shelf?.setItem(HELD + piece.id, JSON.stringify(piece));
+    shelf?.setItem(`${HELD}${piece.id}:${piece.device}`, JSON.stringify(piece));
   } catch {
     /* Full or blocked. The store is still the main copy. */
   }
 }
 
-export function release(id: string, upTo: number, shelf = browserShelf()): void {
+/** Let go of held copies up to a time stamp. With a device, only the ones written there. */
+export function release(id: string, upTo: number, device?: string, shelf = browserShelf()): void {
   try {
-    const held = readPiece(JSON.parse(shelf?.getItem(HELD + id) ?? "null"));
-    if (held && held.updatedAt <= upTo) shelf?.removeItem(HELD + id);
+    const keys = Array.from({ length: shelf?.length ?? 0 }, (_, i) => shelf?.key(i) ?? "");
+    for (const key of keys.filter((k) => k.startsWith(HELD + id))) {
+      const held = readPiece(JSON.parse(shelf?.getItem(key) ?? "null"));
+      if (held && held.updatedAt <= upTo && (device === undefined || held.device === device)) shelf?.removeItem(key);
+    }
   } catch {
     /* Nothing to release. */
   }
@@ -69,31 +95,33 @@ export function heldPieces(shelf = browserShelf()): Piece[] {
   return out;
 }
 
-export function deviceId(shelf = browserShelf()): string {
-  try {
-    const known = shelf?.getItem("topos:device");
-    if (known) return known;
-    const id = newId();
-    shelf?.setItem("topos:device", id);
-    return id;
-  } catch {
-    return newId();
-  }
+/** The newest copy of a paper this browser knows about, and whether the store has it. */
+export function newestCopy(stored: Piece, shelf = browserShelf()): { piece: Piece; unsaved: boolean } {
+  const held = heldPieces(shelf)
+    .filter((p) => p.id === stored.id)
+    .sort((a, b) => b.updatedAt - a.updatedAt)[0];
+  return held && held.updatedAt > stored.updatedAt ? { piece: held, unsaved: true } : { piece: stored, unsaved: false };
 }
+
+/** Each open tab writes under its own name, so 2 tabs are treated like 2 devices. */
+export const tabId: string = newId();
 
 /* What to do when a paper changes elsewhere. */
 
 export type Verdict = { keep: "mine" } | { keep: "theirs" } | { keep: "both"; copy: Piece };
 
+/** Names one saved version of a paper. Clocks differ between devices, so versions are recognized, never ordered. */
+export const stamp = (piece: Piece): string => `${piece.device}@${piece.updatedAt}`;
+
 /**
- * `synced` is the time stamp of the last copy this device and the store agreed on.
+ * `me` is this tab. `seen` holds the stamps of every stored version it has already taken in.
  * Typed words are never overwritten: if both sides moved, the other one becomes its own paper.
  */
-export function reconcile(mine: Piece, dirty: boolean, synced: number, theirs: Piece): Verdict {
-  if (theirs.updatedAt <= synced || theirs.device === mine.device) return { keep: "mine" };
+export function reconcile(me: string, dirty: boolean, seen: ReadonlySet<string>, theirs: Piece): Verdict {
+  if (theirs.device === me || seen.has(stamp(theirs))) return { keep: "mine" };
   if (!dirty) return { keep: "theirs" };
   const name = theirs.title.trim() || "Untitled paper";
-  return { keep: "both", copy: { ...theirs, id: newId(), title: `${name} (from your other device)` } };
+  return { keep: "both", copy: { ...theirs, id: newId(), title: `${name} (from your other window)` } };
 }
 
 /* Saving: one write at a time, after a pause, always the latest text. */
@@ -103,12 +131,15 @@ export interface Saver {
   flush(): Promise<void>;
   /** True while the newest edit has not been confirmed. */
   dirty(): boolean;
+  /** Give up on what is waiting, because another saver has taken it over. */
+  stop(): Piece | null;
 }
 
 export function createSaver(
   save: (piece: Piece) => Promise<void>,
   onState: (state: SaveState, piece: Piece) => void,
   delay = 900,
+  again = 15_000,
 ): Saver {
   let latest: Piece | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -126,6 +157,8 @@ export function createSaver(
         await save(piece);
       } catch {
         onState("failed", piece);
+        clearTimeout(timer);
+        if (latest) timer = setTimeout(run, again);
         return;
       }
       if (latest === piece) {
@@ -150,6 +183,12 @@ export function createSaver(
     },
     flush: () => (latest ? run() : Promise.resolve()),
     dirty: () => latest !== null,
+    stop() {
+      clearTimeout(timer);
+      const left = latest;
+      latest = null;
+      return left;
+    },
   };
 }
 
