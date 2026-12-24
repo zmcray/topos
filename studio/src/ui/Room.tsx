@@ -1,14 +1,14 @@
 import { ArrowLeft } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type ComponentType } from "react";
-import { fileName, toMarkdown } from "../export";
-import { STEPS, type Piece, type Step } from "../model";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType } from "react";
+import { everything, fileName } from "../export";
+import { pieceName, STEPS, type Piece, type Step } from "../model";
 import type { Nudge } from "../partner";
 import { stepState, STEP_NAMES, type Act } from "../path";
 import { saveFile, type Model } from "../runtime";
 import type { SaveState } from "../store";
 import { useAsker, type Asker } from "./fields";
 import { MEANING, PathMark } from "./PathMark";
-import { Argument, Strip } from "./Rail";
+import { Strip } from "./Argument";
 import { Case } from "./steps/Case";
 import { Claim } from "./steps/Claim";
 import { Draft } from "./steps/Draft";
@@ -36,7 +36,7 @@ export interface StepProps {
   removed: (say: string, back: (piece: Piece) => Piece) => void;
 }
 
-const VIEWS: Record<Step, ComponentType<StepProps>> = { claim: Claim, case: Case, draft: Draft, read: Read };
+const VIEWS: Record<Exclude<Step, "draft">, ComponentType<StepProps>> = { claim: Claim, case: Case, read: Read };
 
 const SAVE_WORDS: Record<SaveState, string> = {
   saved: "Saved",
@@ -44,6 +44,8 @@ const SAVE_WORDS: Record<SaveState, string> = {
   waiting: "Saving",
   failed: "Not saved yet. Kept in this browser, and trying again.",
   "too-big": "Too long to save. Kept in this browser only, so download a copy.",
+  unsafe: "Not saved anywhere. Download it now.",
+  gone: "Deleted in another window. Change a word to keep it.",
 };
 
 interface Props {
@@ -63,55 +65,120 @@ export function Room({ piece, edit, leave, model, modelGone, save, onDevice, ret
   const [aside, setAside] = useState<Aside>({ nudges: {}, clean: {}, reason: null });
   const [undo, setUndo] = useState<{ say: string; back: (piece: Piece) => Piece } | null>(null);
   const main = useRef<HTMLElement>(null);
-  const View = VIEWS[piece.step];
+  const View = piece.step === "draft" ? null : VIEWS[piece.step];
+  /* The draft stays built once it has been opened, so leaving it costs neither the place, the cursor nor the undo. */
+  const drafted = useRef(false);
+  if (piece.step === "draft") drafted.current = true;
+  const places = useRef<Partial<Record<Step, number>>>({});
+  const [failed, setFailed] = useState(false);
   const live = model !== null;
 
   const go: StepProps["go"] = (step, id, act) => {
     if (step !== piece.step) {
       history.pushState({ step }, "", location.href);
       edit((p) => ({ ...p, step }));
-      window.scrollTo(0, 0);
     }
     setTarget((t) => (id || act ? { id: id ?? "", act, n: (t?.n ?? 0) + 1 } : null));
   };
 
   /* The browser's Back goes to the step before, and leaves the paper only from the first one. */
   const first = useMemo(() => piece.step, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const here = useRef(edit);
-  here.current = edit;
   useEffect(() => {
     history.replaceState({ step: first }, "", location.href);
     const back = (e: PopStateEvent) => {
       const step = (e.state as { step?: Step } | null)?.step;
-      if (step && STEPS.includes(step)) here.current((p) => (p.step === step ? p : { ...p, step }));
+      if (!step || !STEPS.includes(step)) return;
+      setTarget(null);
+      edit((p) => (p.step === step ? p : { ...p, step }));
     };
     window.addEventListener("popstate", back);
     return () => window.removeEventListener("popstate", back);
-  }, [first]);
+  }, [first, edit]);
+
+  /* Each step opens where it was left, and a screen reader starts at its heading. */
+  const was = useRef(piece.step);
+  useEffect(() => {
+    const keep = () => (places.current[was.current] = window.scrollY);
+    window.addEventListener("scroll", keep, { passive: true });
+    return () => window.removeEventListener("scroll", keep);
+  }, []);
+  useLayoutEffect(() => {
+    if (was.current === piece.step) return;
+    was.current = piece.step;
+    const place = piece.step === "draft" ? (places.current.draft ?? 0) : 0;
+    window.scrollTo(0, place);
+    /* The editors only measure themselves once they show, and until then the page is too short to go there. */
+    if (place && !target) setTimeout(() => was.current === "draft" && window.scrollTo(0, place), 80);
+    asker.hush();
+    if (!target) focusOn(view());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [piece.step]);
+
+  /* A paper that has just been opened starts at its heading. */
+  useEffect(() => {
+    if (document.activeElement === document.body) focusOn(view());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  /* Words that are kept nowhere are worth a warning. */
+  useEffect(() => {
+    if (save !== "unsafe") return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [save]);
+
+  /** The step on screen. A draft that was opened is still there, hidden. */
+  const view = () => main.current?.querySelector<HTMLElement>(".view:not([hidden])") ?? null;
+  const focusOn = (el: HTMLElement | null) => {
+    const at = el?.matches("h2") ? el : (el?.querySelector<HTMLElement>("h2") ?? el);
+    if (!at) return;
+    at.tabIndex = -1;
+    at.focus({ preventScroll: true });
+  };
+  /* When the control that was pressed goes away, the keyboard stays near where it was. */
+  const trail = useRef<HTMLElement[]>([]);
+  useEffect(() => {
+    if ((document.activeElement !== document.body && !document.activeElement?.matches(":disabled")) || !trail.current.length) return;
+    const usable = (el: HTMLElement) => el.isConnected && !el.matches(":disabled");
+    if (usable(trail.current[0])) return;
+    const near = trail.current.find(usable);
+    trail.current = [];
+    if (near && main.current?.contains(near)) {
+      /* Taking a <details> out of the tab order would take everything in it out too. */
+      const at = near.matches("details") ? near.querySelector<HTMLElement>("summary")! : near;
+      if (!at.matches("summary, button, a")) at.tabIndex = -1;
+      at.focus({ preventScroll: true });
+    }
+  });
+  const follow = (el: HTMLElement) => {
+    const up: HTMLElement[] = [];
+    for (let at: HTMLElement | null = el; at && at !== main.current; at = at.parentElement) up.push(at);
+    trail.current = up;
+  };
 
   /* Bring the target into view and put the cursor in it. A note is a place in the text, so it only scrolls. */
   useEffect(() => {
     if (!target) return;
     /* A moment for the step to open what surrounds the target, which moves it. */
     const wait = setTimeout(() => {
-      const find = (kind: string) => main.current?.querySelector<HTMLElement>(`[data-${kind}="${CSS.escape(target.id)}"]`);
+      /* The draft goes to the sentence a note is about by itself. */
+      if (piece.notes.some((n) => n.id === target.id)) return;
       const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       const behavior = still ? "auto" : "smooth";
-      const button = target.act && main.current?.querySelector<HTMLButtonElement>(`[data-act="${target.act}"]:not(:disabled)`);
+      const button = target.act && view()?.querySelector<HTMLButtonElement>(`[data-act="${target.act}"]:not(:disabled)`);
       if (button) {
         button.scrollIntoView({ block: "center", behavior });
         button.click();
         return;
       }
-      const note = find("note");
-      const paperWide = piece.notes.find((n) => n.id === target.id)?.sectionId;
-      const el = note ?? find("target") ?? (paperWide ? main.current?.querySelector<HTMLElement>(`[data-target="${CSS.escape(paperWide)}"]`) : null);
+      const el = view()?.querySelector<HTMLElement>(`[data-target="${CSS.escape(target.id)}"]`);
       if (!el) return;
-      const field =
-        [...el.querySelectorAll<HTMLTextAreaElement>("textarea")].find((t) => !t.value.trim() && !t.readOnly) ??
-        el.querySelector<HTMLElement>(".cm-content, textarea:not([readonly])");
-      field?.focus({ preventScroll: true });
-      const tall = Boolean(note) || (field ?? el).getBoundingClientRect().height > window.innerHeight * 0.6;
+      const fault = el.querySelector(".mend");
+      const boxes = [...(fault ?? el).querySelectorAll<HTMLElement>(".cm-content, textarea:not([readonly])")].filter((box) => !box.closest(".heading"));
+      const field = boxes.find((box) => box instanceof HTMLTextAreaElement && !box.value.trim()) ?? boxes[0];
+      if (field) field.focus({ preventScroll: true });
+      else focusOn(el);
+      const tall = (field ?? el).getBoundingClientRect().height > window.innerHeight * 0.6;
       (field ?? el).scrollIntoView({ block: tall ? "start" : "center", behavior });
     }, 60);
     return () => clearTimeout(wait);
@@ -136,13 +203,14 @@ export function Room({ piece, edit, leave, model, modelGone, save, onDevice, ret
 
   useEffect(() => {
     if (!undo) return;
-    const timer = setTimeout(() => setUndo(null), 12_000);
+    const timer = setTimeout(() => setUndo(null), 30_000);
     return () => clearTimeout(timer);
   }, [undo]);
 
-  const mapped = piece.reasons.length > 0;
+  const mapped = piece.step !== "claim" && (piece.reasons.length > 0 || piece.sections.length > 0);
+  const props: Omit<StepProps, "target"> = { piece, edit, asker, go, aside, setAside, removed: (say, back) => setUndo({ say, back }) };
   return (
-    <div className={mapped ? "room mapped" : "room"}>
+    <div className="room">
       <header className="top">
         <button className="back" onClick={leave} aria-label="Back to your papers">
           <ArrowLeft size={16} aria-hidden="true" /> <span>Papers</span>
@@ -157,9 +225,9 @@ export function Room({ piece, edit, leave, model, modelGone, save, onDevice, ret
         />
         <span className={`save ${save}`} role="status">
           {save === "saved" && onDevice ? "Saved in this browser" : SAVE_WORDS[save]}
-          {save === "failed" && <button className="link" onClick={retrySave}>Try now</button>}
-          {(save === "failed" || save === "too-big") && (
-            <button className="link" onClick={() => void saveFile(fileName(piece), toMarkdown(piece))}>Download</button>
+          {(save === "failed" || save === "unsafe") && <button className="link" onClick={retrySave}>Try now</button>}
+          {(save === "failed" || save === "too-big" || save === "unsafe") && (
+            <button className="link" onClick={() => void saveFile(fileName(piece), everything(piece)).then((ok) => setFailed(!ok))}>{failed ? "The file was not saved. Try again" : "Download"}</button>
           )}
         </span>
       </header>
@@ -175,28 +243,15 @@ export function Room({ piece, edit, leave, model, modelGone, save, onDevice, ret
         </nav>
         {mapped && <Strip piece={piece} model={live} go={go} />}
       </div>
-      <div className="body">
-        {mapped && (
-          <aside className="rail" aria-label="Your argument">
-            <Argument piece={piece} model={live} go={go} />
-          </aside>
+      <main ref={main} className="work" onFocus={(e) => follow(e.target)}>
+        <h1 className="hidden">{pieceName(piece)}</h1>
+        {!live && (
+          <p className="fine">Claude can't be reached here, so nothing gets tested and Topos only has its built-in questions. Everything you write still saves.</p>
         )}
-        <main ref={main} className="work">
-          {!live && (
-            <p className="fine">Claude can't be reached here, so nothing gets tested and Topos has only its built-in questions. Everything you write still saves.</p>
-          )}
-          <View
-            piece={piece}
-            edit={edit}
-            asker={asker}
-            target={target}
-            go={go}
-            aside={aside}
-            setAside={setAside}
-            removed={(say, back) => setUndo({ say, back })}
-          />
-        </main>
-      </div>
+        {View && <div className="view" key={piece.step}><View {...props} target={target} /></div>}
+        {drafted.current && <div className="view" hidden={piece.step !== "draft"}><Draft {...props} target={piece.step === "draft" ? target : null} shown={piece.step === "draft"} /></div>}
+      </main>
+      <p className="hidden" role="status">{asker.said}</p>
       {undo && (
         <p className="undo" role="status">
           {undo.say}{" "}
