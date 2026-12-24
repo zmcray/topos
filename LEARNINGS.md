@@ -216,3 +216,37 @@ What the plan missed:
 New pattern:
 
 - For compounding agent quality, start with inspectable local examples in prompt context before adding embeddings, vector stores, or training infrastructure.
+
+## 2026-12-24 — MCR-6412 The Writing Room
+
+What worked:
+
+- Turning "never write for me" into code (`studio/src/guard.ts`) made the promise testable. The prompt asks for it, and the guard throws out replies that break it.
+- Looking a note's quote up in the text after every edit, instead of tracking positions, made notes, highlights and "you changed this sentence" the same small function.
+- One pure function for the next move drives the room, the shelf and the tests.
+
+What the plan missed:
+
+- A question the model has already asked is worth saving. Without that, closing the page threw it away and coming back cost another request.
+- Prompts need a live model to judge. Stand-in replies prove the plumbing and say nothing about whether the questions are good.
+
+New pattern:
+
+- To publish a Vite app as a Claude artifact, fold the script and styles into one HTML file, publish it, then declare capabilities. Declare first when an existing page gains a capability.
+
+## 2026-12-24 — MCR-6412 The Writing Room, round 2
+
+What worked:
+
+- Agents who each brought a real argument and worked it through the app, with live Claude answering, found problems that scripted runs had passed. Filled boxes read as finished, notes vanished after a small edit, and an untested answer counted as an answer.
+- Asking the model 4 yes or no questions and letting code pick the label gave steadier verdicts than asking for a label.
+- Tying each verdict to a fingerprint of the words it judged means an edit clears it with no extra bookkeeping.
+
+What the plan missed:
+
+- The wording guard threw out 11 of 23 good questions on the hard cases. Test a filter on real replies before trusting it.
+- Buttons that only moved the writer to another step felt broken. The next move should do the thing it names.
+
+New pattern:
+
+- Test a writing tool in 2 rounds with different writers. Let the first round decide what to cut, and use the second to find what the rebuild broke.
